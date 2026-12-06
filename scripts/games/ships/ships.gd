@@ -95,6 +95,7 @@ func _physics_process(delta: float) -> void:
 		_shells(delta)
 		_fish(delta)
 		_rams()
+		_refill_if_spent()
 		_check_win()
 		_send()
 	else:
@@ -141,8 +142,8 @@ func _obstacles() -> void:
 		return
 	for i in count:
 		var dir := 36.0 if i % 2 == 0 else -36.0
-		fish.append({"pos": Vector2(240.0 + float(i) * 70.0, WATER + 48.0), "dir": dir})
-		fish.append({"pos": Vector2(1040.0 - float(i) * 70.0, WATER + 70.0), "dir": -dir})
+		fish.append({"pos": Vector2(240.0 + float(i) * 70.0, WATER + 22.0), "dir": dir, "phase": float(i) * 1.7, "pitch": 0.0})
+		fish.append({"pos": Vector2(1040.0 - float(i) * 70.0, WATER + 22.0), "dir": -dir, "phase": float(i) * 1.7 + 2.4, "pitch": 0.0})
 
 func _read(delta: float) -> void:
 	for craft in planes:
@@ -175,15 +176,57 @@ func _is_bot(slot: int) -> bool:
 		return true
 	return Flow.versus_bot and slot != 0
 
+func _wrap_dx(target_x: float, from_x: float) -> float:
+	var dx := target_x - from_x
+	var half := WORLD.x * 0.5
+	if dx > half:
+		dx -= WORLD.x
+	elif dx < -half:
+		dx += WORLD.x
+	return dx
+
+func _gap_to_span(x: float, dir: float, left: float, right: float) -> float:
+	x = fposmod(x, WORLD.x)
+	if x > left and x < right:
+		return 0.0
+	if dir > 0.0:
+		if x <= left:
+			return left - x
+		return WORLD.x - x + left
+	if x >= right:
+		return x - right
+	return x + WORLD.x - right
+
 func _bot(craft: Dictionary) -> Dictionary:
 	var x := float(craft["x"])
 	var dir := float(craft["patrol"])
 	var speed := absf(float(craft["vx"]))
-	var look := maxf(70.0, speed * speed / (2.0 * ACCEL) + 48.0)
-	if dir > 0.0 and x + look > ISLAND.position.x - 28.0 and x < ISLAND.end.x:
-		dir = -1.0
-	elif dir < 0.0 and x - look < ISLAND.end.x + 28.0 and x > ISLAND.position.x:
-		dir = 1.0
+	var look := maxf(160.0, speed * speed / ACCEL + 180.0)
+	var island_left := ISLAND.position.x - 48.0
+	var island_right := ISLAND.end.x + 48.0
+	var gap := _gap_to_span(x, dir, island_left, island_right)
+	var away := _gap_to_span(x, -dir, island_left, island_right)
+	if gap < look and away > gap:
+		dir = -dir
+	for other in planes:
+		if int(other["slot"]) == int(craft["slot"]) or not bool(other["alive"]):
+			continue
+		var dx := _wrap_dx(float(other["x"]), x)
+		if absf(dx) < 110.0:
+			dir = -1.0 if dx >= 0.0 else 1.0
+		elif dir > 0.0 and dx > 0.0 and dx < look:
+			dir = -1.0
+		elif dir < 0.0 and dx < 0.0 and -dx < look:
+			dir = 1.0
+	for swimmer in fish:
+		var fish_pos: Vector2 = swimmer["pos"]
+		if fish_pos.y > WATER + 30.0:
+			continue
+		var fx := _wrap_dx(fish_pos.x, x)
+		if dir > 0.0 and fx > 0.0 and fx < 80.0:
+			dir = -1.0
+		elif dir < 0.0 and fx < 0.0 and -fx < 80.0:
+			dir = 1.0
 	craft["patrol"] = dir
 	var fire := sin(age * 0.55 + float(craft["slot"])) > 0.35
 	return {"turn": dir, "aim": 0.0, "firing": fire, "tap": fire}
@@ -196,17 +239,21 @@ func _sail(craft: Dictionary, delta: float) -> void:
 	else:
 		var cap := MAX_VX * (0.5 if damage >= 3 else 1.0)
 		vx = move_toward(vx, float(craft["move"]) * cap, ACCEL * (0.45 if damage >= 3 else 1.0) * delta)
-	var x := float(craft["x"]) + vx * delta
+	var x := fposmod(float(craft["x"]) + vx * delta, WORLD.x)
 	var left := ISLAND.position.x - 30.0
 	var right := ISLAND.end.x + 30.0
 	if x > left and x < right:
-		if float(craft["x"]) <= left:
-			x = left
-			vx = minf(vx, 0.0)
+		craft["x"] = x
+		craft["vx"] = 0.0
+		craft["y"] = wave_y(x)
+		craft["heel"] = wave_heel(x)
+		if _authority():
+			_destroy(craft, -1)
 		else:
-			x = right
-			vx = maxf(vx, 0.0)
-	x = fposmod(x, WORLD.x)
+			craft["alive"] = false
+		return
+	if absf(vx) > 12.0:
+		craft["facing"] = 1.0 if vx > 0.0 else -1.0
 	craft["x"] = x
 	craft["vx"] = vx
 	craft["y"] = wave_y(x)
@@ -302,12 +349,25 @@ func _shell_hit(shell: Dictionary, pos: Vector2) -> bool:
 func _fish(delta: float) -> void:
 	for swimmer in fish:
 		var pos: Vector2 = swimmer["pos"]
+		var prev_x := pos.x
+		var prev_y := pos.y
 		pos.x += float(swimmer["dir"]) * delta
-		if pos.x > ISLAND.position.x and pos.x < ISLAND.end.x:
-			swimmer["dir"] = -float(swimmer["dir"])
-			pos.x = swimmer["pos"].x
 		pos.x = fposmod(pos.x, WORLD.x)
-		pos.y = WATER + 48.0 + sin(age + pos.x * 0.01) * 10.0
+		var phase := float(swimmer.get("phase", 0.0))
+		var cycle := fmod(age * 0.42 + phase, 5.2)
+		var base := WATER + 22.0
+		if cycle < 1.25:
+			var arc := sin(cycle / 1.25 * PI)
+			pos.y = base - arc * 88.0
+		else:
+			pos.y = base + sin(age * 1.6 + phase) * 6.0
+		if PosterArt.island_blocks(pos, ISLAND):
+			swimmer["dir"] = -float(swimmer["dir"])
+			pos.x = fposmod(prev_x + float(swimmer["dir"]) * delta, WORLD.x)
+			pos.y = base
+		var face := 1.0 if float(swimmer["dir"]) >= 0.0 else -1.0
+		var vy := (pos.y - prev_y) / maxf(delta, 0.001)
+		swimmer["pitch"] = clampf(vy / 140.0, -0.7, 0.7) * face
 		swimmer["pos"] = pos
 
 func _rams() -> void:
@@ -346,15 +406,47 @@ func _respawn(craft: Dictionary, delta: float) -> void:
 	craft["respawn"] = float(craft["respawn"]) - delta
 	if float(craft["respawn"]) > 0.0:
 		return
-	var fresh := _craft({"slot": craft["slot"], "team": craft["team"], "kind": craft["kind"], "color": craft["role"], "name": craft["name"]})
+	_place(craft)
+
+func _place(craft: Dictionary) -> void:
+	var fresh := _craft({
+		"slot": craft["slot"],
+		"team": craft["team"],
+		"kind": craft["kind"],
+		"color": craft["role"],
+		"style": str(craft.get("style", "")),
+		"name": craft["name"],
+	})
+	var score := int(craft["score"])
 	craft["x"] = fresh["x"]
 	craft["y"] = fresh["y"]
 	craft["vx"] = 0.0
+	craft["aim"] = fresh["aim"]
+	craft["facing"] = fresh["facing"]
 	craft["alive"] = true
 	craft["damage"] = 0
+	craft["score"] = score
 	craft["ammo"] = Room.ammo_limit
+	craft["cooldown"] = 0.0
 	craft["invuln"] = 1.1
 	craft["respawn"] = 0.0
+	craft["patrol"] = fresh["patrol"]
+
+func _refill_if_spent() -> void:
+	if Room.ammo_limit < 0:
+		return
+	var living := 0
+	for craft in planes:
+		if not bool(craft["alive"]):
+			continue
+		living += 1
+		if int(craft.get("ammo", -1)) != 0:
+			return
+	if living < 1:
+		return
+	for craft in planes:
+		if bool(craft["alive"]):
+			_place(craft)
 
 func _point(victim: Dictionary, owner: int) -> void:
 	if owner >= 0:
@@ -420,10 +512,10 @@ func _clock() -> String:
 func _rounds() -> String:
 	var craft := _by_slot(Room.local_slot() if Room.is_online() else 0)
 	if craft.is_empty():
-		return "Aim"
+		return ""
 	var ammo := int(craft.get("ammo", -1))
 	if ammo < 0:
-		return "Aim"
+		return ""
 	return "Rounds %d" % ammo
 
 func _by_slot(slot: int) -> Dictionary:

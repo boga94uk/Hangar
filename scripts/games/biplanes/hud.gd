@@ -174,10 +174,12 @@ func _draw_power() -> void:
 	var width := 168.0
 	var origin := Vector2((size.x - width) * 0.5, bar_h + 18.0)
 	var font := PosterTheme.text_font(true)
-	var power_label := rounds if rounds != "" else "Power"
+	var power_label := "Aim" if drive == "axis" else "Power"
 	draw_string(font, origin + Vector2(0, -16), power_label, HORIZONTAL_ALIGNMENT_LEFT, width, 14, PosterArt.ui_ink())
 	draw_rect(Rect2(origin, Vector2(width, 10)), Color(PosterArt.INK, 0.55))
 	draw_rect(Rect2(origin, Vector2(width * _throttle, 10)), _local_body())
+	if rounds != "":
+		draw_string(font, origin + Vector2(0, 28), rounds, HORIZONTAL_ALIGNMENT_LEFT, width, 14, PosterArt.ui_ink())
 
 func _input(event: InputEvent) -> void:
 	if not phone or not visible or _overlay_open():
@@ -295,7 +297,7 @@ func _on_result(summary: Dictionary) -> void:
 		str(summary.get("right_score", 0)),
 		str(summary.get("right_name", "")),
 	]
-	action.text = "Fly again"
+	action.text = "Play again"
 	if not action.pressed.is_connected(Room.request_rematch):
 		action.pressed.connect(Room.request_rematch)
 	var quit := panel.find_child("LeaveAction", true, false) as Button

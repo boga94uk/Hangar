@@ -25,7 +25,7 @@ func title() -> String:
 	return "Wi-Fi network"
 
 func detail() -> String:
-	return "Same Wi-Fi or a phone hotspot. Either device can host. Nearby rooms appear on their own, or you can type an address."
+	return "Same Wi-Fi or a device hotspot. Either device can host. Nearby rooms appear on their own, or you can type an address."
 
 func is_available() -> bool:
 	return true

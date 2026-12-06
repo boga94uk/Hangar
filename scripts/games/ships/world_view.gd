@@ -67,6 +67,7 @@ func _draw() -> void:
 	var sky := Color("102033") if night else Color("d7ecf4")
 	var deep := Color("0b3a4a") if night else Color("1c7c8a")
 	draw_rect(Rect2(Vector2.ZERO, world), sky)
+	PosterArt.draw_clouds(self, Rect2(0, 0, world.x, 420), float(sim.age), night)
 	var surface := PackedVector2Array()
 	for step in 65:
 		var px := float(step) * 20.0
@@ -82,7 +83,7 @@ func _draw() -> void:
 		var pos: Vector2 = rock
 		PosterArt.draw_boulder(self, pos, 15.0 + fmod(pos.x, 6.0), float(sim.age))
 	for fish in sim.fish:
-		PosterArt.draw_fish(self, fish["pos"], float(fish["dir"]), float(sim.age))
+		PosterArt.draw_fish(self, fish["pos"], float(fish["dir"]), float(sim.age), float(fish.get("pitch", 0.0)))
 	for shell in sim.shells:
 		var vel: Vector2 = shell["vel"]
 		PosterArt.draw_shell(self, shell["pos"], vel, str(shell.get("color", "vermilion")))

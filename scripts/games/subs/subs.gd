@@ -135,6 +135,7 @@ func _physics_process(delta: float) -> void:
 		_fish(delta)
 		_bubbles(delta)
 		_bump()
+		_refill_if_spent()
 		_check_win()
 		_send()
 	else:
@@ -175,14 +176,60 @@ func _is_bot(slot: int) -> bool:
 		return true
 	return Flow.versus_bot and slot != 0
 
+func _wrap_dx(target_x: float, from_x: float) -> float:
+	var dx := target_x - from_x
+	var half := WORLD.x * 0.5
+	if dx > half:
+		dx -= WORLD.x
+	elif dx < -half:
+		dx += WORLD.x
+	return dx
+
 func _bot(sub: Dictionary) -> Dictionary:
+	var pos: Vector2 = sub["pos"]
 	var other := _nearest(int(sub["slot"]))
 	var move := Vector2(float(sub["facing"]), 0.35)
 	var fire := false
 	if not other.is_empty():
-		var aim: Vector2 = other["pos"] - sub["pos"]
+		var other_pos: Vector2 = other["pos"]
+		var aim := Vector2(_wrap_dx(other_pos.x, pos.x), other_pos.y - pos.y)
 		move = Vector2(clampf(aim.x / 180.0, -1.0, 1.0), clampf(aim.y / 180.0, -1.0, 1.0))
 		fire = absf(aim.y) < 36.0 and absf(aim.x) < 420.0 and absf(aim.x) > 40.0
+		if fire and _segment_hits_berg(pos, other_pos):
+			fire = false
+	var avoid := Vector2.ZERO
+	for berg in bergs:
+		var berg_pos: Vector2 = berg["pos"]
+		var berg_away := pos - berg_pos
+		var berg_reach := float(berg["radius"]) + 78.0
+		var berg_dist := berg_away.length()
+		if pos.y < berg_pos.y + float(berg["radius"]) + 24.0 and berg_dist < berg_reach:
+			if berg_dist < 1.0:
+				berg_away = Vector2(0, 1)
+			avoid += berg_away.normalized() * (berg_reach - berg_dist) / berg_reach
+	for rock in rocks:
+		var rock_pos: Vector2 = rock["pos"]
+		var rock_clear := pos - rock_pos
+		var rock_reach := float(rock["radius"]) + 130.0
+		var rock_dist := rock_clear.length()
+		if rock_dist < rock_reach:
+			if rock_dist < 1.0:
+				rock_clear = Vector2(0, -1)
+			avoid += rock_clear.normalized() * 1.35 * (rock_reach - rock_dist) / rock_reach
+	for mate in planes:
+		if int(mate["slot"]) == int(sub["slot"]) or not bool(mate["alive"]):
+			continue
+		var mate_pos: Vector2 = mate["pos"]
+		var mate_clear := Vector2(_wrap_dx(pos.x, mate_pos.x), pos.y - mate_pos.y)
+		var mate_dist := mate_clear.length()
+		if mate_dist < 170.0 and mate_dist > 0.1:
+			avoid += mate_clear.normalized() * (170.0 - mate_dist) / 170.0
+	if pos.y < 190.0:
+		avoid.y += 0.45
+	if avoid.length() > 0.2:
+		move = (move * 0.4 + avoid.normalized()).limit_length(1.0)
+		if avoid.length() > 0.85:
+			fire = false
 	return {"turn": move.x, "aim": move.y, "firing": fire, "tap": fire}
 
 func _nearest(slot: int) -> Dictionary:
@@ -263,13 +310,30 @@ func _gun(sub: Dictionary, delta: float) -> void:
 	})
 	Sfx.shot()
 
+func _segment_hits_berg(a: Vector2, b: Vector2) -> bool:
+	for berg in bergs:
+		var center: Vector2 = berg["pos"]
+		var radius := float(berg["radius"])
+		var span := b - a
+		var length_sq := span.length_squared()
+		var along := 0.0
+		if length_sq > 0.001:
+			along = clampf((center - a).dot(span) / length_sq, 0.0, 1.0)
+		var closest := a + span * along
+		if closest.y < center.y + radius and closest.distance_to(center) < radius:
+			return true
+	return false
+
 func _shots(delta: float) -> void:
 	var kept: Array[Dictionary] = []
 	for shot in shots:
-		shot["pos"] = (shot["pos"] as Vector2) + (shot["vel"] as Vector2) * delta
+		var prev: Vector2 = shot["pos"]
+		var pos: Vector2 = prev + (shot["vel"] as Vector2) * delta
+		shot["pos"] = pos
 		shot["life"] = float(shot["life"]) - delta
-		var pos: Vector2 = shot["pos"]
 		if float(shot["life"]) <= 0.0 or pos.x < 0.0 or pos.x > WORLD.x or pos.y < 0.0 or pos.y > WORLD.y:
+			continue
+		if _segment_hits_berg(prev, pos):
 			continue
 		if _authority() and _shot_hit(shot):
 			continue
@@ -352,13 +416,43 @@ func _respawn(sub: Dictionary, delta: float) -> void:
 	sub["respawn"] = float(sub["respawn"]) - delta
 	if float(sub["respawn"]) > 0.0:
 		return
-	var fresh := _sub({"slot": sub["slot"], "team": sub["team"], "kind": sub["kind"], "color": sub["role"], "name": sub["name"]})
+	_place(sub)
+
+func _place(sub: Dictionary) -> void:
+	var fresh := _sub({
+		"slot": sub["slot"],
+		"team": sub["team"],
+		"kind": sub["kind"],
+		"color": sub["role"],
+		"style": str(sub.get("style", "")),
+		"name": sub["name"],
+	})
+	var score := int(sub["score"])
 	sub["pos"] = fresh["pos"]
 	sub["vel"] = Vector2.ZERO
+	sub["facing"] = fresh["facing"]
 	sub["alive"] = true
+	sub["score"] = score
 	sub["ammo"] = Room.ammo_limit
+	sub["cooldown"] = 0.0
 	sub["invuln"] = 1.2
 	sub["respawn"] = 0.0
+
+func _refill_if_spent() -> void:
+	if Room.ammo_limit < 0:
+		return
+	var living := 0
+	for sub in planes:
+		if not bool(sub["alive"]):
+			continue
+		living += 1
+		if int(sub.get("ammo", -1)) != 0:
+			return
+	if living < 1:
+		return
+	for sub in planes:
+		if bool(sub["alive"]):
+			_place(sub)
 
 func _point(victim: Dictionary, owner: int) -> void:
 	if owner >= 0:

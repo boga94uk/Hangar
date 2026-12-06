@@ -85,6 +85,7 @@ func _physics_process(delta: float) -> void:
 		_move_bullets(delta)
 		_tick_birds(delta)
 		_hits()
+		_refill_if_spent()
 		_check_win()
 		_send_snapshot()
 	else:
@@ -184,8 +185,39 @@ func _bot_stick(slot: int) -> Dictionary:
 	elif Flow.bot == "play" and slot == 1:
 		turn = sin(age * 0.55) * 0.45
 		firing = bool(other["alive"]) and absf(diff) < 0.7 and dist_now < 760.0
+	else:
+		turn = _avoid_plane(me, turn)
 	var tap: bool = firing and not bool(me["firing"])
 	return {"turn": turn, "firing": firing, "tap": tap, "throttle": 1.0}
+
+func _avoid_plane(me: Dictionary, turn: float) -> float:
+	if bool(me.get("grounded", false)):
+		return turn
+	var pos: Vector2 = me["pos"]
+	var rot := float(me["rot"])
+	var speed := maxf(float(me.get("speed", 0.0)), 120.0)
+	var ahead := pos + Vector2.from_angle(rot) * speed * 0.5
+	ahead.x = fposmod(ahead.x, BiplaneTuning.WORLD.x)
+	var hangar := BiplaneTuning.hangar_rect().grow(48.0)
+	var facing_right := absf(wrapf(rot, -PI, PI)) <= PI * 0.5
+	var nose_up := -1.0 if facing_right else 1.0
+	if hangar.has_point(ahead) or hangar.has_point(pos):
+		return nose_up
+	var slot := int(me.get("slot", -1))
+	for plane in planes:
+		if int(plane.get("slot", -1)) == slot or not bool(plane.get("alive", false)):
+			continue
+		var gap := _wrap_delta(plane["pos"], pos)
+		if gap.length() > 220.0 or gap.length() < 1.0:
+			continue
+		if gap.normalized().dot(Vector2.from_angle(rot)) < 0.2:
+			continue
+		if gap.y > 16.0:
+			return nose_up
+		if gap.y < -16.0:
+			return -nose_up
+		return nose_up
+	return turn
 
 func _wrap_delta(target: Vector2, from: Vector2) -> Vector2:
 	var dx := target.x - from.x
@@ -531,6 +563,23 @@ func _tick_respawn(plane: Dictionary, delta: float) -> void:
 	plane["cooldown"] = 0.15
 	plane["respawn"] = 0.0
 	plane["ammo"] = Room.ammo_limit
+
+func _refill_if_spent() -> void:
+	if Room.ammo_limit < 0:
+		return
+	var living := 0
+	for plane in planes:
+		if not bool(plane["alive"]):
+			continue
+		living += 1
+		if int(plane.get("ammo", -1)) != 0:
+			return
+	if living < 1:
+		return
+	for plane in planes:
+		if bool(plane["alive"]):
+			plane["respawn"] = 0.0
+			_tick_respawn(plane, 0.0)
 
 func _tick_weapon(plane: Dictionary, delta: float) -> void:
 	if float(plane["cooldown"]) > 0.0:

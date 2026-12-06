@@ -17,11 +17,11 @@ func acquire() -> void:
 	var runtime: Object = Engine.get_singleton("AndroidRuntime")
 	var context: Object = runtime.call("getApplicationContext")
 	if context == null:
-		note = "This phone did not share its Wi-Fi service. Join by address."
+		note = "This device did not share its Wi-Fi service. Join by address."
 		return
 	var wifi: Object = context.call("getSystemService", "wifi")
 	if wifi == null:
-		note = "This phone did not share its Wi-Fi service. Join by address."
+		note = "This device did not share its Wi-Fi service. Join by address."
 		return
 	_lock = wifi.call("createMulticastLock", "hangar-discovery")
 	if _lock == null:

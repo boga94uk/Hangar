@@ -16,7 +16,7 @@ const TEAL := Color("0e6e6a")
 const TEAL_DARK := Color("083f3e")
 const ROUNDEL_RED := Color("c73a2a")
 const PAPER := Color("f4f0e4")
-const COLOR_IDS: PackedStringArray = ["vermilion", "teal", "gold", "navy", "plum", "forest", "copper", "azure", "rose", "violet"]
+const COLOR_IDS: PackedStringArray = ["vermilion", "teal", "gold", "silver", "plum", "forest", "copper", "azure", "rose", "violet"]
 const STYLE_IDS: PackedStringArray = ["stripe", "stripes", "roundel", "chevron", "star"]
 
 static func is_night() -> bool:
@@ -49,9 +49,7 @@ static func draw_field(ci: CanvasItem, rect: Rect2, time_s: float) -> void:
 	else:
 		ci.draw_circle(sun, sun_r * 1.18, SUN_RING)
 		ci.draw_circle(sun, sun_r, SUN)
-	if not night:
-		_cloud(ci, rect.position + Vector2(rect.size.x * 0.62 + sin(time_s * 0.15) * 16.0, rect.size.y * 0.16), rect.size.y * 0.045)
-		_cloud(ci, rect.position + Vector2(rect.size.x * 0.78 + sin(time_s * 0.11) * 12.0, rect.size.y * 0.28), rect.size.y * 0.032)
+	draw_clouds(ci, rect, time_s, night)
 	var far := _ridge_poly(rect, sky_bottom - rect.size.y * 0.035, 0.055, 11)
 	var near := _ridge_poly(rect, sky_bottom + rect.size.y * 0.012, 0.085, 7)
 	ci.draw_colored_polygon(far, Color("1a2836") if night else RIDGE_FAR)
@@ -66,6 +64,8 @@ static func draw_shadow(ci: CanvasItem, x: float, scale: float = 1.0) -> void:
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 static func normalize_color(color_id: String) -> String:
+	if color_id == "navy":
+		return "silver"
 	if color_id in COLOR_IDS:
 		return color_id
 	return "vermilion"
@@ -76,8 +76,8 @@ static func swatch(color_id: String) -> Dictionary:
 			return {"id": "teal", "label": "Teal", "body": TEAL, "dark": TEAL_DARK}
 		"gold":
 			return {"id": "gold", "label": "Gold", "body": Color("c48612"), "dark": Color("7a4e08")}
-		"navy":
-			return {"id": "navy", "label": "Navy", "body": Color("1d3f73"), "dark": Color("10243f")}
+		"silver", "navy":
+			return {"id": "silver", "label": "Silver", "body": Color("c5ccd1"), "dark": Color("6e767c")}
 		"plum":
 			return {"id": "plum", "label": "Plum", "body": Color("6b2d6b"), "dark": Color("3d1840")}
 		"forest":
@@ -332,10 +332,12 @@ static func island_root(rect: Rect2) -> PackedVector2Array:
 	var width := rect.size.x
 	var shore := island_shore(rect)
 	return PackedVector2Array([
-		Vector2(left + 18, shore - 1),
-		Vector2(left + 22, shore + 8),
-		Vector2(left + width - 22, shore + 8),
-		Vector2(left + width - 18, shore - 1),
+		Vector2(left + 6, shore - 2),
+		Vector2(left + 14, shore + 48),
+		Vector2(left + 28, 720),
+		Vector2(left + width - 28, 720),
+		Vector2(left + width - 14, shore + 48),
+		Vector2(left + width - 4, shore - 2),
 	])
 
 static func island_blocks(point: Vector2, rect: Rect2) -> bool:
@@ -354,10 +356,19 @@ static func draw_island(ci: CanvasItem, rect: Rect2, night: bool, time_s: float)
 	var width := rect.size.x
 	var shore := island_shore(rect)
 	var crown := shore - 86.0
-	ci.draw_set_transform(Vector2(left + width * 0.5, shore + 18.0), 0.0, Vector2(1.7, 0.14))
-	ci.draw_circle(Vector2.ZERO, width * 0.26, Color(0.03, 0.08, 0.1, 0.18))
-	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	ci.draw_colored_polygon(island_root(rect), wet)
+	var column := island_root(rect)
+	var column_rock := rock_dark.lerp(wet, 0.42)
+	ci.draw_colored_polygon(column, column_rock)
+	var column_span := column[2].y - column[0].y
+	for band in 6:
+		var t := float(band + 1) / 7.0
+		var y := lerpf(column[0].y + 18.0, column[2].y - 12.0, t)
+		var down := clampf((y - column[0].y) / column_span, 0.0, 1.0)
+		var x0 := lerpf(column[0].x, column[2].x, down)
+		var x1 := lerpf(column[5].x, column[3].x, down)
+		ci.draw_line(Vector2(x0 + 10.0, y), Vector2(x1 - 10.0, y + 2.0), wet.darkened(0.12), 2.2)
+	ci.draw_line(column[0], column[2], wet.lightened(0.16), 3.0)
+	ci.draw_line(column[5], column[3], rock_dark, 4.0)
 	var land := island_land(rect)
 	_poly(ci, land, rock)
 	ci.draw_line(Vector2(left + 40, crown + 28), Vector2(left + width - 36, crown + 30), rock_dark, 1.5)
@@ -484,14 +495,14 @@ static func draw_shell(ci: CanvasItem, pos: Vector2, vel: Vector2, role: String)
 	ci.draw_circle(pos + dir * 5.0, 2.6, tint)
 	ci.draw_circle(pos - dir * 2.0, 1.5, Color("f4e6c8"))
 
-static func draw_fish(ci: CanvasItem, pos: Vector2, dir: float, time_s: float) -> void:
+static func draw_fish(ci: CanvasItem, pos: Vector2, dir: float, time_s: float, pitch: float = 0.0) -> void:
 	var face := 1.0 if dir >= 0.0 else -1.0
 	var wag := sin(time_s * 7.0 + pos.x * 0.04) * 2.4
 	var warm := int(absf(pos.x)) % 2 == 0
 	var back := Color("d06a2a") if warm else Color("3d7f96")
 	var belly := Color("f6e2c8") if warm else Color("e7f3f4")
 	var fin := back.darkened(0.18)
-	ci.draw_set_transform(pos, 0.0, Vector2(face, 1.0))
+	ci.draw_set_transform(pos, pitch, Vector2(face, 1.0))
 	_poly(ci, PackedVector2Array([
 		Vector2(-16, 0),
 		Vector2(-22, -5 + wag),
@@ -589,11 +600,33 @@ static func _vessel_mark(ci: CanvasItem, origin: Vector2, style: String, scale: 
 		"star":
 			_star(ci, origin, 6.0 * scale, CREAM)
 
-static func _cloud(ci: CanvasItem, center: Vector2, r: float) -> void:
-	var puff := Color(0.98, 0.95, 0.88, 0.92)
+static func draw_clouds(ci: CanvasItem, rect: Rect2, time_s: float, night: bool) -> void:
+	var seeds := PackedVector3Array([
+		Vector3(0.08, 0.08, 0.052),
+		Vector3(0.28, 0.16, 0.036),
+		Vector3(0.46, 0.06, 0.060),
+		Vector3(0.63, 0.20, 0.034),
+		Vector3(0.78, 0.11, 0.048),
+		Vector3(0.94, 0.26, 0.030),
+	])
+	var speeds := PackedFloat32Array([14.0, 9.0, 20.0, 12.0, 17.0, 8.0])
+	for i in seeds.size():
+		var seed := seeds[i]
+		var radius := rect.size.y * seed.z
+		var span := rect.size.x + radius * 5.0
+		var along := fposmod(rect.size.x * seed.x + time_s * speeds[i], span) - radius * 2.0
+		var bob := sin(time_s * 0.35 + float(i) * 1.3) * radius * 0.18
+		var center := rect.position + Vector2(along, rect.size.y * seed.y + bob)
+		_cloud(ci, center, radius, night)
+
+static func _cloud(ci: CanvasItem, center: Vector2, r: float, night: bool = false) -> void:
+	var puff := Color(0.62, 0.70, 0.82, 0.42) if night else Color(0.99, 0.97, 0.94, 0.94)
+	var shade := Color(0.34, 0.42, 0.54, 0.28) if night else Color(0.78, 0.82, 0.86, 0.45)
+	ci.draw_circle(center + Vector2(0, r * 0.22), r * 0.96, shade)
 	ci.draw_circle(center, r, puff)
-	ci.draw_circle(center + Vector2(r * 0.9, r * 0.15), r * 0.82, puff)
-	ci.draw_circle(center + Vector2(-r * 0.85, r * 0.1), r * 0.7, puff)
+	ci.draw_circle(center + Vector2(r * 0.95, r * 0.08), r * 0.78, puff)
+	ci.draw_circle(center + Vector2(-r * 0.86, r * 0.1), r * 0.66, puff)
+	ci.draw_circle(center + Vector2(r * 0.28, -r * 0.46), r * 0.52, puff)
 
 static func _ridge_poly(rect: Rect2, y: float, amp: float, count: int) -> PackedVector2Array:
 	var pts := PackedVector2Array()
