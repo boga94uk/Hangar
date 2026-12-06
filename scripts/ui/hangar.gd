@@ -15,6 +15,7 @@ var _roster: VBoxContainer
 var _room_list: VBoxContainer
 var _name: LineEdit
 var _color_caption: Label
+var _style_caption: Label
 var _address_field: LineEdit
 var _start: Button
 var _ready_button: Button
@@ -37,6 +38,7 @@ func _ready() -> void:
 			preferred = "lan"
 		Net.select_transport(preferred)
 	_name.text = Room.display_name
+	_name.text_changed.connect(_on_name_edited)
 	_paint_colors()
 	Room.updated.connect(_on_room_updated)
 	Room.join_failed.connect(_on_join_failed)
@@ -64,7 +66,7 @@ func _draw() -> void:
 	PosterArt.draw_field(self, Rect2(Vector2.ZERO, size), Time.get_ticks_msec() / 1000.0)
 	if _screen == "menu" and size.x > 1000.0:
 		var frame := int(Time.get_ticks_msec() / 50.0)
-		PosterArt.draw_biplane(self, Vector2(size.x - 220.0, size.y * 0.46), -0.08, Room.vehicle_color, frame, false, 0.62)
+		PosterArt.draw_biplane(self, Vector2(size.x - 220.0, size.y * 0.46), -0.08, Room.vehicle_color, frame, false, 0.62, Room.vehicle_style)
 
 func _build() -> void:
 	_menu = _panel()
@@ -89,11 +91,14 @@ func _build() -> void:
 	_name.max_length = 18
 	_name.custom_minimum_size = Vector2(0, 46)
 	menu_box.add_child(_name)
-	menu_box.add_child(_caption("Vehicle color"))
-	menu_box.add_child(_color_row())
-	_color_caption = _caption("")
+	_color_caption = _caption("Vehicle color")
 	_color_caption.name = "ColorCaption"
 	menu_box.add_child(_color_caption)
+	menu_box.add_child(_color_row())
+	_style_caption = _caption("Vehicle style")
+	_style_caption.name = "StyleCaption"
+	menu_box.add_child(_style_caption)
+	menu_box.add_child(_style_row())
 	var practice := _action("Versus bot", "VersusBot", "vermilion")
 	practice.pressed.connect(_versus_bot)
 	menu_box.add_child(practice)
@@ -311,17 +316,36 @@ func _toggle_ready() -> void:
 func _color_row() -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.name = "ColorRow"
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", 8)
 	row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	for color_id in PosterArt.COLOR_IDS:
 		var button := Button.new()
 		button.name = "Color_%s" % color_id
 		button.text = ""
 		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(44, 44)
-		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		button.clip_text = true
+		button.custom_minimum_size = Vector2(0, 44)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.tooltip_text = str(PosterArt.swatch(color_id)["label"])
 		button.pressed.connect(_choose_color.bind(color_id))
+		row.add_child(button)
+	return row
+
+func _style_row() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "StyleRow"
+	row.add_theme_constant_override("separation", 8)
+	row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	for style_id in PosterArt.STYLE_IDS:
+		var button := Button.new()
+		button.name = "Style_%s" % style_id
+		button.text = PosterArt.style_label(style_id)
+		button.focus_mode = Control.FOCUS_NONE
+		button.clip_text = true
+		button.custom_minimum_size = Vector2(0, 44)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.set_meta("poster_kind", "ghost")
+		button.pressed.connect(_choose_style.bind(style_id))
 		row.add_child(button)
 	return row
 
@@ -364,6 +388,7 @@ func _apply_chrome() -> void:
 	_repaint(self)
 	_paint_transports()
 	_paint_colors()
+	_paint_styles()
 	_paint_rules()
 
 func _repaint(node: Node) -> void:
@@ -404,9 +429,13 @@ func _choose_color(color_id: String) -> void:
 	Room.set_vehicle_color(color_id)
 	_paint_colors()
 
+func _choose_style(style_id: String) -> void:
+	Room.set_vehicle_style(style_id)
+	_paint_styles()
+
 func _paint_colors() -> void:
 	if _color_caption:
-		_color_caption.text = str(PosterArt.swatch(Room.vehicle_color)["label"])
+		_color_caption.text = "Vehicle color: %s" % str(PosterArt.swatch(Room.vehicle_color)["label"])
 	for color_id in PosterArt.COLOR_IDS:
 		var button := find_child("Color_%s" % color_id, true, false) as Button
 		if button == null:
@@ -418,12 +447,38 @@ func _paint_colors() -> void:
 		box.border_color = PosterArt.ui_ink() if selected else body.darkened(0.35)
 		box.set_border_width_all(4 if selected else 2)
 		box.set_corner_radius_all(2)
-		box.content_margin_left = 4
-		box.content_margin_right = 4
-		box.content_margin_top = 4
-		box.content_margin_bottom = 4
+		box.content_margin_left = 0
+		box.content_margin_right = 0
+		box.content_margin_top = 0
+		box.content_margin_bottom = 0
 		for state in ["normal", "hover", "pressed", "focus", "disabled"]:
 			button.add_theme_stylebox_override(state, box)
+
+func _paint_styles() -> void:
+	if _style_caption:
+		_style_caption.text = "Vehicle style: %s" % PosterArt.style_label(Room.vehicle_style)
+	var chosen := PosterArt.normalize_style(Room.vehicle_style)
+	for style_id in PosterArt.STYLE_IDS:
+		var button := find_child("Style_%s" % style_id, true, false) as Button
+		if button == null:
+			continue
+		var kind := "vermilion" if style_id == chosen else "ghost"
+		button.set_meta("poster_kind", kind)
+		PosterTheme.paint_button(button, kind)
+		button.add_theme_font_size_override("font_size", 15)
+		for state in ["normal", "hover", "pressed", "disabled"]:
+			var box := button.get_theme_stylebox(state) as StyleBoxFlat
+			if box == null:
+				continue
+			var tight := box.duplicate() as StyleBoxFlat
+			tight.content_margin_left = 4
+			tight.content_margin_right = 4
+			tight.content_margin_top = 6
+			tight.content_margin_bottom = 6
+			button.add_theme_stylebox_override(state, tight)
+
+func _on_name_edited(value: String) -> void:
+	Room.set_display_name(value)
 
 func _commit_name() -> void:
 	if _name:
@@ -634,7 +689,7 @@ func _column(panel: PanelContainer) -> VBoxContainer:
 	panel.add_child(scroll)
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	box.add_theme_constant_override("separation", 6)
+	box.add_theme_constant_override("separation", 4)
 	scroll.add_child(box)
 	return box
 

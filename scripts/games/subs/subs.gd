@@ -4,6 +4,7 @@ const WORLD := Vector2(1280, 720)
 const BOTTOM := 688.0
 const MAX_SPEED := 78.0
 const ACCEL := 34.0
+const TORPEDO_SPEED := 95.0
 
 var age := 0.0
 var planes: Array[Dictionary] = []
@@ -11,7 +12,7 @@ var shots: Array[Dictionary] = []
 var bubbles: Array[Dictionary] = []
 var fish: Array[Dictionary] = []
 var rocks: Array[Dictionary] = []
-var bergs: Array[Vector2] = []
+var bergs: Array[Dictionary] = []
 var plants: Array[Vector2] = []
 var _hud: Control
 var _world: Node2D
@@ -45,7 +46,13 @@ func _exit_tree() -> void:
 	Sfx.engine(false)
 
 func _course() -> void:
-	bergs = [Vector2(190, 150), Vector2(640, 146), Vector2(1090, 150)]
+	bergs = [
+		{"pos": Vector2(110, 172), "radius": 46.0},
+		{"pos": Vector2(210, 156), "radius": 42.0},
+		{"pos": Vector2(640, 160), "radius": 70.0},
+		{"pos": Vector2(1070, 156), "radius": 42.0},
+		{"pos": Vector2(1170, 172), "radius": 46.0},
+	]
 	rocks = [
 		{"pos": Vector2(260, 540), "radius": 28.0},
 		{"pos": Vector2(520, 610), "radius": 34.0},
@@ -68,12 +75,13 @@ func _course() -> void:
 func _sub(entry: Dictionary) -> Dictionary:
 	var slot := int(entry.get("slot", 0))
 	var team := int(entry.get("team", 0 if slot % 2 == 0 else 1))
-	var x := 430.0 if slot == 0 else 860.0 if slot == 1 else 320.0 if slot == 2 else 980.0
+	var x := 390.0 if slot == 0 else 900.0 if slot == 1 else 300.0 if slot == 2 else 990.0
 	return {
 		"slot": slot,
 		"team": team,
 		"kind": str(entry.get("kind", "human")),
 		"role": PosterArt.normalize_color(str(entry.get("color", "vermilion"))),
+		"style": PosterArt.normalize_style(str(entry.get("style", ""))),
 		"name": str(entry.get("name", "Pilot")),
 		"pos": Vector2(x, 188.0),
 		"vel": Vector2.ZERO,
@@ -203,7 +211,9 @@ func _drift(sub: Dictionary, delta: float) -> void:
 	if absf(vel.x) > 8.0:
 		sub["facing"] = 1.0 if vel.x > 0.0 else -1.0
 	for berg in bergs:
-		if pos.y < 210.0 and pos.distance_to(berg) < 36.0:
+		var berg_pos: Vector2 = berg["pos"]
+		var reach := float(berg["radius"]) + 16.0
+		if pos.y < berg_pos.y + float(berg["radius"]) and pos.distance_to(berg_pos) < reach:
 			pos.x = sub["pos"].x
 			vel.x = 0.0
 	sub["pos"] = pos
@@ -239,11 +249,11 @@ func _gun(sub: Dictionary, delta: float) -> void:
 	if ammo > 0:
 		sub["ammo"] = ammo - 1
 	var face := float(sub["facing"])
-	var origin: Vector2 = sub["pos"] + Vector2(36.0 * face, 0.0)
+	var origin: Vector2 = sub["pos"] + Vector2(50.0 * face, 0.0)
 	shots.append({
 		"pos": origin,
-		"vel": Vector2(280.0 * face, 0.0) + (sub["vel"] as Vector2) * 0.35,
-		"life": 1.6,
+		"vel": Vector2(TORPEDO_SPEED * face, 0.0) + (sub["vel"] as Vector2) * 0.08,
+		"life": 12.0,
 		"owner": int(sub["slot"]),
 	})
 	Sfx.shot()

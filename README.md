@@ -18,9 +18,9 @@ Either side can host.
 
 ## A match
 
-1. Type a display name and pick a vehicle color. Vermilion is the default. Choose **Day** or **Night**. The choices are remembered.
+1. Type a display name and pick a vehicle color and a vehicle style. Vermilion with two stripes is the default. The other styles are one stripe, a roundel, a chevron, and a star. A change is saved at once, including the name. Choose **Day** or **Night**.
 2. Set the match: first to 3, 5, or 10, or best of 1, 3, or 5 minutes. Rounds are unlimited, or 50, 20, or 10. Obstacles are off, or 1, 3, or 5. Friendly fire is off unless you turn it on.
-3. Choose **Versus bot** to fly that color against a rival in another color. No second device is required.
+3. Choose **Versus bot** to fly that color and style against a rival. No second device is required.
 4. To meet someone, choose **Wi-Fi network** or **Wi-Fi hotspot**, then **Create room** or **Join nearby room**. For a hotspot, turn it on in the phone's settings and have the other phones join it before you open the room. Rooms on that link show up in the list. If the list stays empty, type the host address. The game port is **49001**.
 5. The room has four seats and two teams. The host can set an empty seat to Open, Computer, or Closed, and can move a seat between Team A and Team B. Biplanes is selected already. The host can switch to Ships or Submarines. Every pilot presses **Ready**. The host presses **Start**. A team needs at least one vehicle, and the match needs two.
 6. Kills add up for the team. A tied clock is a draw. **Fly again** starts the next round immediately. **Leave** drops out.
@@ -28,9 +28,9 @@ Either side can host.
 
 Biplanes: both planes start on the ground. Add power, roll, then pull the nose up. The takeoff roll is safe. After the plane has climbed clear, the ground or the hangar is a crash. Climbing bleeds speed. Diving builds it. One hit smokes, the second catches fire, the third is the bang. A bird in the sky, or perched on the hangar, is destroyed if a plane flies into it. That is one hit, and the plane slows. Another bird flies in shortly after.
 
-Ships sail left and right on the waves. Up and down aim a shell that falls in an arc. The island in the middle blocks the hull. Decorative rocks under the water do not. A fish slows the ship. An iceberg destroys it. Two ships that touch are both destroyed. One hit smokes from one side, two from both, three adds fire and an oil spill and the ship is slower, four sets both sides on fire and the ship cannot sail, five is the bang.
+Ships sail left and right. The waves heel the hull, and the shell leaves along that tilt in a long arc. Ships fire about a third as often as planes. The island in the middle blocks the hull. There are no icebergs. Decorative rocks under the water do not stop a ship. A fish slows it. Two ships that touch are both destroyed. One hit smokes from one side, two from both, three adds fire and an oil spill and the ship is slower, four sets both sides on fire and the ship cannot sail, five is the bang.
 
-Submarines drift with a lot of momentum. They fire only forward. The surface has a wave and three iceberg dividers. Deeper water is darker. A flashlight shows rocks, plants, and fish near the boat in the lower half. A fish slows the boat. A rock or the sea floor destroys it. Two boats that touch are both destroyed. A sinking boat releases bubbles. A bubble that touches another boat pushes it down. One hit sinks the boat.
+Submarines drift with a lot of momentum. They fire only forward, and the shot travels slowly. The surface has a wave, one iceberg in the centre, and two icebergs at each end, so the boats cannot meet on the surface at the start. Deeper water is darker, with a soft light around the boat in the lower half. A fish slows the boat. A rock or the sea floor destroys it. Two boats that touch are both destroyed. A sinking boat releases bubbles. A bubble that touches another boat pushes it down. One hit sinks the boat.
 
 ## Controls
 

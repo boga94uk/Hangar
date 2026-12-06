@@ -209,6 +209,7 @@ func _make_plane(entry: Dictionary) -> Dictionary:
 		"team": int(entry.get("team", 0 if slot % 2 == 0 else 1)),
 		"kind": str(entry.get("kind", "human")),
 		"role": PosterArt.normalize_color(color_id),
+		"style": PosterArt.normalize_style(str(entry.get("style", Room.vehicle_style if slot == 0 else ""))),
 		"name": str(entry.get("name", "Pilot")),
 		"ammo": Room.ammo_limit,
 		"pos": pos,

@@ -2,8 +2,11 @@ extends Node
 
 const WORLD := Vector2(1280, 720)
 const WATER := 468.0
-const GRAVITY := 520.0
-const SHELL_SPEED := 440.0
+const GRAVITY := 360.0
+const SHELL_SPEED := 640.0
+const WAVE_AMP := 18.0
+const WAVE_K := 0.02
+const WAVE_W := 1.15
 const MAX_VX := 160.0
 const ACCEL := 70.0
 const HITS := 5
@@ -51,7 +54,10 @@ func _exit_tree() -> void:
 	Sfx.engine(false)
 
 func wave_y(x: float) -> float:
-	return WATER + sin(age * 1.25 + x * 0.012) * 12.0
+	return WATER + sin(age * WAVE_W + x * WAVE_K) * WAVE_AMP
+
+func wave_heel(x: float) -> float:
+	return cos(age * WAVE_W + x * WAVE_K) * WAVE_AMP * WAVE_K
 
 func _process(delta: float) -> void:
 	age += delta
@@ -107,6 +113,7 @@ func _craft(entry: Dictionary) -> Dictionary:
 		"team": team,
 		"kind": str(entry.get("kind", "human")),
 		"role": PosterArt.normalize_color(color_id),
+		"style": PosterArt.normalize_style(str(entry.get("style", ""))),
 		"name": str(entry.get("name", "Pilot")),
 		"x": x,
 		"y": WATER,
@@ -132,8 +139,6 @@ func _obstacles() -> void:
 	if count != 1 and count != 3 and count != 5:
 		return
 	for i in count:
-		icebergs.append({"pos": Vector2(210.0 + float(i) * 46.0, WATER - 6.0)})
-		icebergs.append({"pos": Vector2(1070.0 - float(i) * 46.0, WATER - 6.0)})
 		var dir := 36.0 if i % 2 == 0 else -36.0
 		fish.append({"pos": Vector2(240.0 + float(i) * 70.0, WATER + 48.0), "dir": dir})
 		fish.append({"pos": Vector2(1040.0 - float(i) * 70.0, WATER + 70.0), "dir": -dir})
@@ -171,16 +176,20 @@ func _is_bot(slot: int) -> bool:
 
 func _bot(craft: Dictionary) -> Dictionary:
 	var x := float(craft["x"])
-	if x < 120.0:
-		craft["patrol"] = 1.0
-	elif x > 1160.0:
-		craft["patrol"] = -1.0
-	elif float(craft["facing"]) > 0.0 and x > ISLAND.position.x - 80.0:
-		craft["patrol"] = -1.0
-	elif float(craft["facing"]) < 0.0 and x < ISLAND.end.x + 80.0:
-		craft["patrol"] = 1.0
-	var fire := sin(age * 1.4 + float(craft["slot"])) > 0.55
-	return {"turn": float(craft["patrol"]), "aim": 0.0, "firing": fire, "tap": fire}
+	var dir := float(craft["patrol"])
+	var speed := absf(float(craft["vx"]))
+	var look := maxf(70.0, speed * speed / (2.0 * ACCEL) + 48.0)
+	if x < 110.0:
+		dir = 1.0
+	elif x > WORLD.x - 110.0:
+		dir = -1.0
+	elif dir > 0.0 and x + look > ISLAND.position.x - 28.0 and x < ISLAND.end.x:
+		dir = -1.0
+	elif dir < 0.0 and x - look < ISLAND.end.x + 28.0 and x > ISLAND.position.x:
+		dir = 1.0
+	craft["patrol"] = dir
+	var fire := sin(age * 0.55 + float(craft["slot"])) > 0.35
+	return {"turn": dir, "aim": 0.0, "firing": fire, "tap": fire}
 
 func _sail(craft: Dictionary, delta: float) -> void:
 	var damage := int(craft["damage"])
@@ -204,9 +213,8 @@ func _sail(craft: Dictionary, delta: float) -> void:
 	craft["x"] = x
 	craft["vx"] = vx
 	craft["y"] = wave_y(x)
-	var slope := cos(age * 1.25 + x * 0.012) * 0.16
-	craft["aim"] = clampf(float(craft["aim"]) + (-float(craft["aim_input"])) * 0.85 * delta, 0.3, 1.15)
-	craft["wave_aim"] = slope
+	craft["heel"] = wave_heel(x)
+	craft["aim"] = clampf(float(craft["aim"]) + (-float(craft["aim_input"])) * 0.85 * delta, 0.25, 1.2)
 	if float(craft["invuln"]) > 0.0:
 		craft["invuln"] = maxf(0.0, float(craft["invuln"]) - delta)
 	if not _authority():
@@ -230,21 +238,24 @@ func _gun(craft: Dictionary, delta: float) -> void:
 	if not bool(craft["latch"]) and not bool(craft["firing"]):
 		return
 	craft["latch"] = false
-	craft["cooldown"] = 0.55
+	craft["cooldown"] = BiplaneTuning.FIRE_COOLDOWN * 3.0
 	if not _authority():
 		Sfx.shot()
 		return
 	if ammo > 0:
 		craft["ammo"] = ammo - 1
-	var aim := float(craft["aim"]) + float(craft.get("wave_aim", 0.0))
+	var aim := float(craft["aim"])
 	var face := float(craft["facing"])
-	var dir := Vector2(cos(aim) * face, -sin(aim))
-	var origin := Vector2(float(craft["x"]), float(craft["y"]) - 6.0) + dir * 30.0
+	var heel := float(craft.get("heel", wave_heel(float(craft["x"]))))
+	var local := Vector2(cos(aim) * face, -sin(aim))
+	var dir := local.rotated(heel).normalized()
+	var muzzle := Vector2(30.0 * face, -12.0) + local * 22.0
+	var origin := Vector2(float(craft["x"]), float(craft["y"])) + muzzle.rotated(heel)
 	shells.append({
 		"id": _ids,
 		"pos": origin,
 		"vel": dir * SHELL_SPEED,
-		"life": 3.4,
+		"life": 4.4,
 		"owner": int(craft["slot"]),
 		"color": str(craft["role"]),
 	})

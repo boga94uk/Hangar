@@ -23,7 +23,7 @@ func _draw() -> void:
 	if crest.size() >= 2:
 		draw_polyline(crest, Color(0.75, 0.9, 0.95, 0.7), 2.5, false)
 	for berg in sim.bergs:
-		_ice(berg)
+		PosterArt.draw_iceberg(self, berg["pos"], float(berg["radius"]), float(sim.age))
 	for plant in sim.plants:
 		_plant(plant)
 	for rock in sim.rocks:
@@ -34,7 +34,7 @@ func _draw() -> void:
 		var alpha := clampf(float(bubble["life"]) / 3.0, 0.0, 1.0)
 		draw_circle(bubble["pos"], float(bubble["radius"]), Color(0.85, 0.93, 0.96, alpha * 0.65))
 	for shot in sim.shots:
-		draw_circle(shot["pos"], 3.5, Color("f6e7c4"))
+		PosterArt.draw_torpedo(self, shot["pos"], shot["vel"])
 	for sub in sim.planes:
 		if not bool(sub["alive"]):
 			continue
@@ -71,25 +71,9 @@ func _fish(pos: Vector2, dir: float) -> void:
 		pos + Vector2(7 * face, 5),
 	]), Color(0.85, 0.55, 0.2, alpha))
 
-func _ice(pos: Vector2) -> void:
-	draw_colored_polygon(PackedVector2Array([
-		pos + Vector2(-26, 18),
-		pos + Vector2(-6, -26),
-		pos + Vector2(8, -10),
-		pos + Vector2(28, 18),
-	]), Color("d5e7ea"))
-
 func _sub(sub: Dictionary) -> void:
 	var pos: Vector2 = sub["pos"]
-	var face := float(sub["facing"])
-	var body: Color = PosterArt.swatch(str(sub["role"]))["body"]
-	draw_set_transform(pos, 0.0, Vector2(face, 1.0))
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(-28, -8), Vector2(22, -8), Vector2(34, 0), Vector2(22, 8), Vector2(-28, 8),
-	]), body)
-	draw_rect(Rect2(-6, -16, 10, 10), body.darkened(0.2))
-	draw_circle(Vector2(8, -2), 2.2, Color("f4e6c8"))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	PosterArt.draw_submarine(self, pos, float(sub["facing"]), str(sub["role"]), str(sub.get("style", "stripes")), float(sim.age))
 	if pos.y >= 360.0:
 		draw_circle(pos, 150, Color(1, 0.95, 0.8, 0.045))
 

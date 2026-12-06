@@ -9,6 +9,7 @@ const MAIN := "res://scenes/main.tscn"
 
 var display_name := "Pilot"
 var vehicle_color := "vermilion"
+var vehicle_style := "stripes"
 var preferred_transport := "lan"
 var layout_theme := "day"
 var friendly_fire := false
@@ -61,6 +62,10 @@ func set_display_name(raw: String) -> void:
 
 func set_vehicle_color(color_id: String) -> void:
 	vehicle_color = PosterArt.normalize_color(color_id)
+	_save_profile()
+
+func set_vehicle_style(style_id: String) -> void:
+	vehicle_style = PosterArt.normalize_style(style_id)
 	_save_profile()
 
 func color_for_slot(slot: int) -> String:
@@ -207,9 +212,11 @@ func cycle_seat_kind(slot: int) -> void:
 	if kind == "bot":
 		seat["name"] = BOT_NAMES[clampi(slot, 0, BOT_NAMES.size() - 1)]
 		seat["color"] = _free_color()
+		seat["style"] = _free_style()
 	else:
 		seat["name"] = ""
 		seat["color"] = ""
+		seat["style"] = ""
 	_clear_ready()
 	_sync_players()
 	if is_online():
@@ -444,7 +451,7 @@ func _advertisement() -> Dictionary:
 func _on_session_connected() -> void:
 	if phase != "joining":
 		return
-	hello.rpc_id(1, display_name, vehicle_color)
+	hello.rpc_id(1, display_name, vehicle_color, vehicle_style)
 
 func _on_session_failed() -> void:
 	_fail_join("Could not reach the room. Check the address and that both devices share a Wi-Fi network or a hotspot.")
@@ -489,7 +496,7 @@ func _on_host_gone() -> void:
 		updated.emit()
 
 @rpc("any_peer", "reliable")
-func hello(player_name: String, color_id: String = "") -> void:
+func hello(player_name: String, color_id: String = "", style_id: String = "") -> void:
 	if not multiplayer.is_server():
 		return
 	var sender := multiplayer.get_remote_sender_id()
@@ -511,6 +518,7 @@ func hello(player_name: String, color_id: String = "") -> void:
 	seat["id"] = sender
 	seat["name"] = clean_name(player_name)
 	seat["color"] = guest_color
+	seat["style"] = PosterArt.normalize_style(style_id) if style_id != "" else "stripes"
 	seat["ready"] = false
 	_sync_players()
 	banner = ""
@@ -662,14 +670,14 @@ func _seat_host() -> void:
 	if _online():
 		uid = multiplayer.get_unique_id()
 	seats = [
-		_blank_seat(0, 0, "human", uid, display_name, vehicle_color),
-		_blank_seat(1, 1, "open", 0, "", ""),
-		_blank_seat(2, 0, "open", 0, "", ""),
-		_blank_seat(3, 1, "open", 0, "", ""),
+		_blank_seat(0, 0, "human", uid, display_name, vehicle_color, vehicle_style),
+		_blank_seat(1, 1, "open", 0, "", "", ""),
+		_blank_seat(2, 0, "open", 0, "", "", ""),
+		_blank_seat(3, 1, "open", 0, "", "", ""),
 	]
 	_sync_players()
 
-func _blank_seat(slot: int, team: int, kind: String, id: int, pilot_name: String, color: String) -> Dictionary:
+func _blank_seat(slot: int, team: int, kind: String, id: int, pilot_name: String, color: String, style: String = "") -> Dictionary:
 	return {
 		"slot": slot,
 		"team": team,
@@ -677,6 +685,7 @@ func _blank_seat(slot: int, team: int, kind: String, id: int, pilot_name: String
 		"id": id,
 		"name": pilot_name,
 		"color": color,
+		"style": PosterArt.normalize_style(style) if style != "" else "",
 		"ready": false,
 	}
 
@@ -706,6 +715,7 @@ func _release_seat(id: int) -> void:
 			seat["id"] = 0
 			seat["name"] = ""
 			seat["color"] = ""
+			seat["style"] = ""
 			seat["ready"] = false
 	_sync_players()
 
@@ -728,6 +738,18 @@ func _free_color() -> String:
 		if not used.has(color_id):
 			return color_id
 	return "teal"
+
+func _free_style() -> String:
+	var used := {}
+	used[PosterArt.normalize_style(vehicle_style)] = true
+	for seat in seats:
+		var chosen := str(seat.get("style", ""))
+		if chosen != "":
+			used[PosterArt.normalize_style(chosen)] = true
+	for style_id in PosterArt.STYLE_IDS:
+		if not used.has(style_id):
+			return style_id
+	return PosterArt.other_style(vehicle_style)
 
 func _clean_obstacles(count: int) -> int:
 	if count >= 5:
@@ -756,6 +778,7 @@ func _load_profile() -> void:
 		return
 	display_name = clean_name(str(cfg.get_value("player", "name", "Pilot")))
 	vehicle_color = PosterArt.normalize_color(str(cfg.get_value("player", "color", "vermilion")))
+	vehicle_style = PosterArt.normalize_style(str(cfg.get_value("player", "style", "stripes")))
 	preferred_transport = str(cfg.get_value("player", "transport", "lan"))
 	if preferred_transport != "lan" and preferred_transport != "hotspot":
 		preferred_transport = "lan"
@@ -771,6 +794,7 @@ func _save_profile() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("player", "name", display_name)
 	cfg.set_value("player", "color", vehicle_color)
+	cfg.set_value("player", "style", vehicle_style)
 	cfg.set_value("player", "transport", Net.transport_id if Net.transport_id != "" else preferred_transport)
 	cfg.set_value("player", "theme", layout_theme)
 	cfg.set_value("player", "friendly", friendly_fire)

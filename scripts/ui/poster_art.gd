@@ -16,7 +16,8 @@ const TEAL := Color("0e6e6a")
 const TEAL_DARK := Color("083f3e")
 const ROUNDEL_RED := Color("c73a2a")
 const PAPER := Color("f4f0e4")
-const COLOR_IDS: PackedStringArray = ["vermilion", "teal", "gold", "navy", "plum", "forest"]
+const COLOR_IDS: PackedStringArray = ["vermilion", "teal", "gold", "navy", "plum", "forest", "copper", "azure", "rose", "violet"]
+const STYLE_IDS: PackedStringArray = ["stripe", "stripes", "roundel", "chevron", "star"]
 
 static func is_night() -> bool:
 	return Room.layout_theme == "night"
@@ -81,8 +82,39 @@ static func swatch(color_id: String) -> Dictionary:
 			return {"id": "plum", "label": "Plum", "body": Color("6b2d6b"), "dark": Color("3d1840")}
 		"forest":
 			return {"id": "forest", "label": "Forest", "body": Color("2d6a32"), "dark": Color("16381a")}
+		"copper":
+			return {"id": "copper", "label": "Copper", "body": Color("c4622d"), "dark": Color("7a3414")}
+		"azure":
+			return {"id": "azure", "label": "Azure", "body": Color("2a6fbf"), "dark": Color("143e73")}
+		"rose":
+			return {"id": "rose", "label": "Rose", "body": Color("d4537e"), "dark": Color("8a2850")}
+		"violet":
+			return {"id": "violet", "label": "Violet", "body": Color("6a4cc4"), "dark": Color("3a2878")}
 		_:
 			return {"id": "vermilion", "label": "Vermilion", "body": VERMILION, "dark": VERMILION_DARK}
+
+static func normalize_style(style_id: String) -> String:
+	if style_id in STYLE_IDS:
+		return style_id
+	return "stripes"
+
+static func style_label(style_id: String) -> String:
+	match normalize_style(style_id):
+		"stripe":
+			return "1 stripe"
+		"roundel":
+			return "Roundel"
+		"chevron":
+			return "Chevron"
+		"star":
+			return "Star"
+		_:
+			return "2 stripes"
+
+static func other_style(style_id: String) -> String:
+	var current := normalize_style(style_id)
+	var index := STYLE_IDS.find(current)
+	return STYLE_IDS[(index + 1) % STYLE_IDS.size()]
 
 static func other_than(color_id: String) -> String:
 	if normalize_color(color_id) == "teal":
@@ -95,9 +127,9 @@ static func on_ink(color_id: String) -> Color:
 		return body.lightened(0.5)
 	return body
 
-static func draw_biplane(ci: CanvasItem, pos: Vector2, rot: float, role: String, prop_frame: int, flashing: bool, scale: float = 1.0) -> void:
+static func draw_biplane(ci: CanvasItem, pos: Vector2, rot: float, role: String, prop_frame: int, flashing: bool, scale: float = 1.0, style: String = "") -> void:
 	var paint := swatch(role)
-	var teal := str(paint["id"]) == "teal"
+	var livery := normalize_style(style)
 	var body: Color = paint["body"]
 	var body_dark: Color = paint["dark"]
 	var heading := wrapf(rot, -PI, PI)
@@ -108,7 +140,7 @@ static func draw_biplane(ci: CanvasItem, pos: Vector2, rot: float, role: String,
 		draw_scale.x = -scale
 	ci.draw_set_transform(pos, draw_rot, draw_scale)
 	_tail(ci, body, body_dark)
-	_wing(ci, Rect2(Vector2(-22, 8), Vector2(72, 7)), body, not teal, false)
+	_wing(ci, Rect2(Vector2(-22, 8), Vector2(72, 7)), body, livery)
 	_gear(ci)
 	ci.draw_line(Vector2(52, -46), Vector2(40, 10), INK, 2.2)
 	ci.draw_line(Vector2(8, -46), Vector2(-2, 10), INK, 2.2)
@@ -120,15 +152,11 @@ static func draw_biplane(ci: CanvasItem, pos: Vector2, rot: float, role: String,
 		Vector2(-40, 11), Vector2(-90, 5),
 	]), body)
 	ci.draw_line(Vector2(-70, 1), Vector2(48, 1), CREAM, 1.4)
-	if teal:
-		_roundel(ci, Vector2(-14, 1), 8.0)
-	else:
-		ci.draw_rect(Rect2(-70, -5, 7, 15), CREAM)
-		ci.draw_rect(Rect2(-56, -6, 7, 16), CREAM)
+	_livery_body(ci, livery)
 	ci.draw_rect(Rect2(6, -13, 18, 6), INK)
 	ci.draw_circle(Vector2(15, -15), 3.4, INK)
 	ci.draw_circle(Vector2(16.2, -16.2), 1.1, CREAM)
-	_wing(ci, Rect2(Vector2(-10, -52), Vector2(80, 6)), body, not teal, false)
+	_wing(ci, Rect2(Vector2(-10, -52), Vector2(80, 6)), body, livery)
 	ci.draw_line(Vector2(48, -8), Vector2(56, -46), INK, 2.0)
 	ci.draw_line(Vector2(6, -9), Vector2(12, -46), INK, 2.0)
 	ci.draw_circle(Vector2(72, 1), 12.0, Color("5c6564"))
@@ -230,6 +258,222 @@ static func draw_bang(ci: CanvasItem, pos: Vector2, radius: float, alpha: float)
 	ci.draw_circle(pos, radius * 0.62, Color(0.86, 0.22, 0.06, alpha * 0.9))
 	ci.draw_circle(pos, radius * 0.28, Color(0.16, 0.1, 0.08, alpha))
 
+static func draw_ship(ci: CanvasItem, pos: Vector2, face: float, heel: float, aim: float, role: String, style: String, damage: int, time_s: float, speed: float) -> void:
+	var paint := swatch(role)
+	var body: Color = paint["body"]
+	var body_dark: Color = paint["dark"]
+	var livery := normalize_style(style)
+	ci.draw_set_transform(pos, heel, Vector2(face, 1.0))
+	if absf(speed) > 12.0:
+		var wake := Color(0.85, 0.93, 0.95, 0.55)
+		ci.draw_line(Vector2(-46, 6), Vector2(-70, 10), wake, 2.2)
+		ci.draw_line(Vector2(-40, 8), Vector2(-62, 14), Color(wake, 0.7), 1.4)
+	_poly(ci, PackedVector2Array([
+		Vector2(-50, 4), Vector2(-46, -6), Vector2(-18, -11), Vector2(8, -12),
+		Vector2(34, -9), Vector2(52, -2), Vector2(46, 7), Vector2(12, 10), Vector2(-36, 9),
+	]), body)
+	ci.draw_line(Vector2(-44, 4), Vector2(44, 5), body_dark, 3.0)
+	ci.draw_line(Vector2(-40, -1), Vector2(36, -1), CREAM, 1.2)
+	for i in 5:
+		var px := -28.0 + float(i) * 12.0
+		ci.draw_circle(Vector2(px, -1.5), 1.7, INK)
+		ci.draw_circle(Vector2(px + 0.4, -2.0), 0.6, CREAM)
+	_poly(ci, PackedVector2Array([
+		Vector2(-8, -12), Vector2(-6, -24), Vector2(16, -24), Vector2(18, -11),
+	]), body_dark)
+	ci.draw_rect(Rect2(-2, -21, 5, 4), Color("d7ecf4"))
+	ci.draw_rect(Rect2(6, -21, 5, 4), Color("d7ecf4"))
+	ci.draw_rect(Rect2(4, -30, 8, 8), body)
+	ci.draw_rect(Rect2(4, -30, 8, 8).grow(0.6), INK, false, 1.4)
+	ci.draw_rect(Rect2(4, -26, 8, 2.4), CREAM)
+	ci.draw_line(Vector2(8, -12), Vector2(8, -38), INK, 1.6)
+	ci.draw_line(Vector2(2, -34), Vector2(14, -34), INK, 1.2)
+	var flap := sin(time_s * 4.0) * 2.0
+	ci.draw_colored_polygon(PackedVector2Array([
+		Vector2(8, -38), Vector2(18, -36 + flap), Vector2(8, -34),
+	]), CREAM)
+	_vessel_mark(ci, Vector2(-24, -4), livery, 0.7)
+	var mount := Vector2(30, -12)
+	var barrel := Vector2(cos(aim), -sin(aim))
+	ci.draw_circle(mount, 4.2, INK)
+	ci.draw_line(mount, mount + barrel * 22.0, INK, 3.2)
+	ci.draw_line(mount + barrel * 16.0, mount + barrel * 22.0, body, 4.0)
+	ci.draw_line(Vector2(48, -2), Vector2(58, -5), INK, 1.6)
+	ci.draw_line(Vector2(-48, 2), Vector2(-56, 8), INK, 1.8)
+	if damage >= 3:
+		draw_flame(ci, Vector2(-18, -14), 0.8, time_s)
+	if damage >= 4:
+		draw_flame(ci, Vector2(16, -16), 0.9, time_s + 0.4)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+static func draw_island(ci: CanvasItem, rect: Rect2, night: bool, time_s: float) -> void:
+	var rock := Color("6d5a3a") if night else Color("8a7352")
+	var rock_dark := Color("3e3428") if night else Color("5c4632")
+	var sand := Color("c4a36a") if night else Color("e6d2a4")
+	var grass := Color("3d4a32") if night else Color("6e8a48")
+	var grass_dark := Color("243024") if night else Color("3e5a32")
+	var left := rect.position.x
+	var top := rect.position.y
+	var width := rect.size.x
+	var foot := rect.end.y
+	var shore := top + rect.size.y * 0.42
+	ci.draw_colored_polygon(PackedVector2Array([
+		Vector2(left - 28, foot),
+		Vector2(left + width * 0.15, shore + 18),
+		Vector2(left + width * 0.5, shore + 8),
+		Vector2(left + width * 0.85, shore + 20),
+		Vector2(left + width + 30, foot),
+	]), Color(rock_dark, 0.85))
+	_poly(ci, PackedVector2Array([
+		Vector2(left + 8, shore + 6),
+		Vector2(left + width * 0.22, top + 28),
+		Vector2(left + width * 0.48, top - 8),
+		Vector2(left + width * 0.72, top + 18),
+		Vector2(left + width - 6, shore + 4),
+		Vector2(left + width * 0.78, shore + 16),
+		Vector2(left + width * 0.5, shore + 10),
+		Vector2(left + width * 0.24, shore + 16),
+	]), rock)
+	ci.draw_line(Vector2(left + 18, shore - 4), Vector2(left + width - 16, shore + 2), sand, 7.0)
+	ci.draw_colored_polygon(PackedVector2Array([
+		Vector2(left + width * 0.28, top + 24),
+		Vector2(left + width * 0.48, top + 2),
+		Vector2(left + width * 0.66, top + 20),
+		Vector2(left + width * 0.58, top + 36),
+		Vector2(left + width * 0.36, top + 34),
+	]), grass)
+	ci.draw_colored_polygon(PackedVector2Array([
+		Vector2(left + width * 0.34, top + 30),
+		Vector2(left + width * 0.48, top + 14),
+		Vector2(left + width * 0.58, top + 28),
+	]), grass_dark)
+	_tree(ci, Vector2(left + width * 0.34, top + 26), 16.0, time_s, night)
+	_tree(ci, Vector2(left + width * 0.52, top + 8), 22.0, time_s + 0.6, night)
+	_tree(ci, Vector2(left + width * 0.66, top + 22), 14.0, time_s + 1.1, night)
+	var hut := Rect2(left + width * 0.42, top + 18, 18, 14)
+	ci.draw_rect(hut, Color("e7d3a4") if not night else Color("8a7352"))
+	ci.draw_rect(hut, INK, false, 1.4)
+	ci.draw_colored_polygon(PackedVector2Array([
+		hut.position + Vector2(-3, 0),
+		hut.position + Vector2(hut.size.x * 0.5, -8),
+		hut.position + Vector2(hut.size.x + 3, 0),
+	]), Color("8e1e16"))
+	ci.draw_rect(Rect2(hut.position + Vector2(7, 6), Vector2(4, 8)), Color("5c4632"))
+
+static func _tree(ci: CanvasItem, base: Vector2, height: float, time_s: float, night: bool) -> void:
+	var sway := sin(time_s * 1.6) * 2.0
+	var leaf := Color("1d3a24") if night else Color("2f6a32")
+	ci.draw_line(base, base + Vector2(sway, -height * 0.55), Color("5c4632"), 2.2)
+	ci.draw_circle(base + Vector2(sway, -height * 0.72), height * 0.28, leaf)
+	ci.draw_circle(base + Vector2(sway - 4.0, -height * 0.58), height * 0.2, leaf.lightened(0.08))
+	ci.draw_circle(base + Vector2(sway, -height * 0.72), height * 0.28, INK, false, 1.3)
+
+static func draw_submarine(ci: CanvasItem, pos: Vector2, face: float, role: String, style: String, time_s: float) -> void:
+	var paint := swatch(role)
+	var body: Color = paint["body"]
+	var body_dark: Color = paint["dark"]
+	ci.draw_set_transform(pos, 0.0, Vector2(face, 1.0))
+	ci.draw_colored_polygon(PackedVector2Array([
+		Vector2(-8, 7), Vector2(-18, 16), Vector2(-28, 7),
+	]), Color(0.75, 0.88, 0.9, 0.35))
+	_poly(ci, PackedVector2Array([
+		Vector2(-46, 2), Vector2(-40, -8), Vector2(-16, -12), Vector2(18, -11),
+		Vector2(40, -5), Vector2(48, 0), Vector2(40, 7), Vector2(16, 11), Vector2(-28, 10), Vector2(-44, 6),
+	]), body)
+	ci.draw_line(Vector2(-36, 5), Vector2(36, 5), body_dark, 2.4)
+	ci.draw_line(Vector2(-34, -1), Vector2(32, -1), CREAM, 1.1)
+	for i in 4:
+		var px := -22.0 + float(i) * 12.0
+		ci.draw_circle(Vector2(px, 1.0), 1.6, INK)
+		ci.draw_circle(Vector2(px + 0.4, 0.5), 0.55, CREAM)
+	_poly(ci, PackedVector2Array([
+		Vector2(-4, -11), Vector2(-2, -22), Vector2(14, -22), Vector2(16, -10),
+	]), body_dark)
+	ci.draw_rect(Rect2(2, -19, 6, 4), Color("d7ecf4"))
+	ci.draw_line(Vector2(6, -22), Vector2(6, -30), INK, 1.5)
+	ci.draw_line(Vector2(6, -30), Vector2(12, -30), INK, 1.5)
+	ci.draw_line(Vector2(22, 1), Vector2(34, -4), body_dark, 2.2)
+	ci.draw_line(Vector2(22, 3), Vector2(34, 7), body_dark, 2.2)
+	ci.draw_line(Vector2(-36, -2), Vector2(-46, -7), body_dark, 2.0)
+	ci.draw_line(Vector2(-36, 4), Vector2(-46, 8), body_dark, 2.0)
+	var spin := int(time_s * 8.0) % 2
+	ci.draw_line(Vector2(-46, 0), Vector2(-52, -6 if spin == 0 else 6), CREAM, 1.6)
+	ci.draw_line(Vector2(-46, 0), Vector2(-52, 6 if spin == 0 else -6), CREAM, 1.6)
+	ci.draw_circle(Vector2(-46, 0), 1.8, INK)
+	ci.draw_line(Vector2(-44, -4), Vector2(-50, -2), INK, 1.4)
+	_vessel_mark(ci, Vector2(-16, -2), normalize_style(style), 0.65)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+static func draw_iceberg(ci: CanvasItem, pos: Vector2, radius: float, time_s: float) -> void:
+	var bob := sin(time_s * 1.3 + pos.x * 0.01) * 1.6
+	var tip := pos + Vector2(0, bob)
+	var width := radius * 1.35
+	var snow := Color("f4f7fb")
+	var shade := Color("c5d4e4")
+	var deep := Color("7ea3b8")
+	var under := Color(0.45, 0.68, 0.74, 0.45)
+	ci.draw_colored_polygon(PackedVector2Array([
+		tip + Vector2(-width * 0.85, radius * 0.55),
+		tip + Vector2(-width * 0.35, radius * 0.95),
+		tip + Vector2(width * 0.45, radius * 0.85),
+		tip + Vector2(width * 0.9, radius * 0.4),
+	]), under)
+	_poly(ci, PackedVector2Array([
+		tip + Vector2(-width * 0.72, radius * 0.35),
+		tip + Vector2(-width * 0.28, -radius * 0.95),
+		tip + Vector2(width * 0.08, -radius * 0.45),
+		tip + Vector2(width * 0.46, -radius * 0.15),
+		tip + Vector2(width * 0.7, radius * 0.38),
+		tip + Vector2(width * 0.1, radius * 0.48),
+		tip + Vector2(-width * 0.2, radius * 0.22),
+	]), snow)
+	ci.draw_colored_polygon(PackedVector2Array([
+		tip + Vector2(-width * 0.05, -radius * 0.2),
+		tip + Vector2(width * 0.42, -radius * 0.08),
+		tip + Vector2(width * 0.62, radius * 0.36),
+		tip + Vector2(width * 0.05, radius * 0.28),
+	]), shade)
+	ci.draw_line(tip + Vector2(-width * 0.1, -radius * 0.55), tip + Vector2(-width * 0.02, radius * 0.1), deep, 1.6)
+	ci.draw_line(tip + Vector2(width * 0.16, -radius * 0.28), tip + Vector2(width * 0.22, radius * 0.18), Color("e7eef4"), 1.3)
+
+static func draw_shell(ci: CanvasItem, pos: Vector2, vel: Vector2, role: String) -> void:
+	var dir := vel.normalized()
+	if dir.length_squared() < 0.01:
+		dir = Vector2.RIGHT
+	var tint: Color = swatch(role)["body"]
+	ci.draw_line(pos - dir * 10.0, pos, Color(0.2, 0.16, 0.1, 0.35), 2.0)
+	ci.draw_line(pos - dir * 6.0, pos + dir * 5.0, INK, 3.4)
+	ci.draw_circle(pos + dir * 5.0, 2.6, tint)
+	ci.draw_circle(pos - dir * 2.0, 1.5, Color("f4e6c8"))
+
+static func draw_torpedo(ci: CanvasItem, pos: Vector2, vel: Vector2) -> void:
+	var dir := vel.normalized()
+	if dir.length_squared() < 0.01:
+		dir = Vector2.RIGHT
+	var side := Vector2(-dir.y, dir.x)
+	ci.draw_colored_polygon(PackedVector2Array([
+		pos - dir * 9.0 + side * 2.2,
+		pos + dir * 7.0,
+		pos - dir * 9.0 - side * 2.2,
+	]), Color("d7d2c4"))
+	ci.draw_line(pos - dir * 8.0, pos + dir * 6.0, INK, 1.2)
+	ci.draw_circle(pos + dir * 6.0, 1.6, Color("c48612"))
+	ci.draw_line(pos - dir * 9.0, pos - dir * 16.0, Color(0.8, 0.9, 0.92, 0.45), 1.4)
+
+static func _vessel_mark(ci: CanvasItem, origin: Vector2, style: String, scale: float) -> void:
+	match style:
+		"stripe":
+			ci.draw_rect(Rect2(origin + Vector2(-2, -6) * scale, Vector2(5, 12) * scale), CREAM)
+		"stripes":
+			ci.draw_rect(Rect2(origin + Vector2(-6, -6) * scale, Vector2(3.5, 12) * scale), CREAM)
+			ci.draw_rect(Rect2(origin + Vector2(1, -6) * scale, Vector2(3.5, 12) * scale), CREAM)
+		"roundel":
+			_roundel(ci, origin, 5.5 * scale)
+		"chevron":
+			_chevron(ci, origin, 10.0 * scale, 5.0 * scale)
+		"star":
+			_star(ci, origin, 6.0 * scale, CREAM)
+
 static func _cloud(ci: CanvasItem, center: Vector2, r: float) -> void:
 	var puff := Color(0.98, 0.95, 0.88, 0.92)
 	ci.draw_circle(center, r, puff)
@@ -266,18 +510,25 @@ static func _shed(ci: CanvasItem, rect: Rect2) -> void:
 	]), INK)
 	ci.draw_rect(Rect2(wall.position + Vector2(wall.size.x * 0.38, wall.size.y * 0.38), Vector2(wall.size.x * 0.24, wall.size.y * 0.62)), IVORY_DEEP)
 
-static func _wing(ci: CanvasItem, rect: Rect2, body: Color, striped: bool, roundel: bool) -> void:
+static func _wing(ci: CanvasItem, rect: Rect2, body: Color, style: String = "") -> void:
 	ci.draw_rect(rect.grow(1.5), INK)
 	ci.draw_rect(rect, body)
 	var leading := rect.position + Vector2(2.0, 1.6)
 	ci.draw_line(leading, leading + Vector2(rect.size.x - 4.0, 0.0), CREAM, 1.3)
-	if striped:
-		var stripe_w := rect.size.x / 7.0
-		for i in 3:
-			var x := rect.position.x + stripe_w * (0.7 + float(i) * 2.15)
-			ci.draw_rect(Rect2(x, rect.position.y, stripe_w * 0.82, rect.size.y), CREAM)
-	if roundel:
+	var livery := style
+	if livery == "stripe":
+		var stripe_w := rect.size.x / 8.0
+		ci.draw_rect(Rect2(rect.position.x + rect.size.x * 0.42, rect.position.y, stripe_w, rect.size.y), CREAM)
+	elif livery == "stripes":
+		var band := rect.size.x / 9.0
+		ci.draw_rect(Rect2(rect.position.x + rect.size.x * 0.28, rect.position.y, band, rect.size.y), CREAM)
+		ci.draw_rect(Rect2(rect.position.x + rect.size.x * 0.52, rect.position.y, band, rect.size.y), CREAM)
+	elif livery == "roundel":
 		_roundel(ci, rect.get_center(), rect.size.y * 0.62)
+	elif livery == "chevron":
+		_chevron(ci, rect.get_center() + Vector2(-rect.size.y, 0), rect.size.y * 1.4, rect.size.y * 0.42)
+	elif livery == "star":
+		_star(ci, rect.get_center(), maxf(2.4, rect.size.y * 0.55), CREAM)
 
 static func _roundel(ci: CanvasItem, center: Vector2, rad: float) -> void:
 	ci.draw_circle(center, rad, PAPER)
@@ -292,8 +543,39 @@ static func _gear(ci: CanvasItem) -> void:
 	ci.draw_circle(Vector2(36, 46), 4.2, CREAM)
 	ci.draw_line(Vector2(-96, 6), Vector2(-108, 18), INK, 1.8)
 
+static func _livery_body(ci: CanvasItem, style: String) -> void:
+	match style:
+		"stripe":
+			ci.draw_rect(Rect2(-46, -7, 11, 18), CREAM)
+		"stripes":
+			ci.draw_rect(Rect2(-70, -6, 7, 16), CREAM)
+			ci.draw_rect(Rect2(-56, -7, 7, 17), CREAM)
+		"roundel":
+			_roundel(ci, Vector2(-16, 1), 8.0)
+		"chevron":
+			_chevron(ci, Vector2(-58, 0), 16.0, 7.0)
+			_chevron(ci, Vector2(-36, 0), 16.0, 7.0)
+		"star":
+			_star(ci, Vector2(-22, 0), 8.0, CREAM)
+
+static func _chevron(ci: CanvasItem, origin: Vector2, width: float, height: float) -> void:
+	ci.draw_colored_polygon(PackedVector2Array([
+		origin + Vector2(0, -height),
+		origin + Vector2(width, 0),
+		origin + Vector2(0, height),
+		origin + Vector2(width * 0.38, 0),
+	]), CREAM)
+
+static func _star(ci: CanvasItem, center: Vector2, radius: float, fill: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 10:
+		var angle := -PI * 0.5 + float(i) * PI / 5.0
+		var reach := radius if i % 2 == 0 else radius * 0.42
+		pts.append(center + Vector2(cos(angle), sin(angle)) * reach)
+	_poly(ci, pts, fill)
+
 static func _tail(ci: CanvasItem, body: Color, body_dark: Color) -> void:
-	_wing(ci, Rect2(Vector2(-112, -1), Vector2(32, 5)), body, false, false)
+	_wing(ci, Rect2(Vector2(-112, -1), Vector2(32, 5)), body)
 	_poly(ci, PackedVector2Array([
 		Vector2(-82, -5), Vector2(-104, -30), Vector2(-86, -28), Vector2(-72, -4),
 	]), body_dark)

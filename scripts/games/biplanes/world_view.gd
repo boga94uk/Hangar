@@ -105,7 +105,8 @@ func _draw() -> void:
 				str(plane["role"]),
 				prop,
 				float(plane["flash"]) > 0.0,
-				scale
+				scale,
+				str(plane.get("style", "stripes"))
 			)
 		var harm := int(plane.get("damage", 0))
 		if harm >= 2:
