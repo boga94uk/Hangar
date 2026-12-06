@@ -47,6 +47,12 @@ static func hangar_rect() -> Rect2:
 
 static func spawn_for(slot: int) -> Dictionary:
 	var y := runway_y()
-	if slot == 0:
-		return {"pos": Vector2(220, y), "rot": 0.0}
-	return {"pos": Vector2(1060, y), "rot": PI}
+	match slot:
+		0:
+			return {"pos": Vector2(160, y), "rot": 0.0}
+		1:
+			return {"pos": Vector2(980, y), "rot": PI}
+		2:
+			return {"pos": Vector2(300, y), "rot": 0.0}
+		_:
+			return {"pos": Vector2(1140, y), "rot": PI}

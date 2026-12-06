@@ -1,6 +1,6 @@
 # Hangar
 
-A local room for two, then Biplanes, an original aerial duel. Windows and Android run the same Godot 4 game. Wi-Fi on the local network is the connection that works in this build. Bluetooth and Bluetooth + Wi-Fi Direct are listed in the room and stay inactive until each one has been tried on a phone.
+A local room for up to four, then one of three games: Biplanes, Ships, or Submarines. Windows and Android run the same Godot 4 game. The room connects over Wi-Fi on a shared network, or over a hotspot you turn on in the phone's own settings. The app does not switch that radio on.
 
 ## Files
 
@@ -18,19 +18,27 @@ Either side can host.
 
 ## A match
 
-1. Type a display name and pick a vehicle color. Vermilion is the default. The choice is remembered.
-2. Choose **Versus bot** to fly that color against a rival in another color. No second device is required.
-3. To meet someone, choose **Wi-Fi network**, then **Create room** or **Join nearby room**. Rooms on the local network show up in the list. If the list stays empty, type the host address. The game port is **49001**.
-4. When both pilots are in the room, the host selects **Biplanes**. Both press **Ready**. The host presses **Start**.
-5. Both planes start on the ground. Add power, roll, then pull the nose up to take off. The takeoff roll is safe. After the plane has climbed clear, touching the ground or the hangar destroys it at once and scores for the other pilot. Climbing still bleeds speed. Diving still builds it. **W** and **S** change engine power, and so does the up and down of the touch stick. Bullets fly straight to the edge of the screen and stop there. One hit smokes, the second catches fire, the third is the bang. First to three bangs wins.
-6. After the result, **Fly again** starts the next round immediately. Names and the connection stay. Scores start over. **Leave** drops out.
-7. If the other pilot leaves, the notice says they left. If the link drops, it says they lost the connection. The host can go **Back to the room**. If the host leaves, the room closes and the guest goes **Back to hangar**.
+1. Type a display name and pick a vehicle color. Vermilion is the default. Choose **Day** or **Night**. The choices are remembered.
+2. Set the match: first to 3, 5, or 10, or best of 1, 3, or 5 minutes. Rounds are unlimited, or 50, 20, or 10. Obstacles are off, or 1, 3, or 5. Friendly fire is off unless you turn it on.
+3. Choose **Versus bot** to fly that color against a rival in another color. No second device is required.
+4. To meet someone, choose **Wi-Fi network** or **Wi-Fi hotspot**, then **Create room** or **Join nearby room**. For a hotspot, turn it on in the phone's settings and have the other phones join it before you open the room. Rooms on that link show up in the list. If the list stays empty, type the host address. The game port is **49001**.
+5. The room has four seats and two teams. The host can set an empty seat to Open, Computer, or Closed, and can move a seat between Team A and Team B. Biplanes is selected already. The host can switch to Ships or Submarines. Every pilot presses **Ready**. The host presses **Start**. A team needs at least one vehicle, and the match needs two.
+6. Kills add up for the team. A tied clock is a draw. **Fly again** starts the next round immediately. **Leave** drops out.
+7. If another pilot leaves, the notice says they left. If the link drops, it says they lost the connection. The host can go **Back to the room**. If the host leaves, the room closes.
+
+Biplanes: both planes start on the ground. Add power, roll, then pull the nose up. The takeoff roll is safe. After the plane has climbed clear, the ground or the hangar is a crash. Climbing bleeds speed. Diving builds it. One hit smokes, the second catches fire, the third is the bang. A bird in the sky, or perched on the hangar, is destroyed if a plane flies into it. That is one hit, and the plane slows. Another bird flies in shortly after.
+
+Ships sail left and right on the waves. Up and down aim a shell that falls in an arc. The island in the middle blocks the hull. Decorative rocks under the water do not. A fish slows the ship. An iceberg destroys it. Two ships that touch are both destroyed. One hit smokes from one side, two from both, three adds fire and an oil spill and the ship is slower, four sets both sides on fire and the ship cannot sail, five is the bang.
+
+Submarines drift with a lot of momentum. They fire only forward. The surface has a wave and three iceberg dividers. Deeper water is darker. A flashlight shows rocks, plants, and fish near the boat in the lower half. A fish slows the boat. A rock or the sea floor destroys it. Two boats that touch are both destroyed. A sinking boat releases bubbles. A bubble that touches another boat pushes it down. One hit sinks the boat.
 
 ## Controls
 
-Keyboard: **A** or **Left** turns one way, **D** or **Right** turns the other way, **W** or **Up** adds power, **S** or **Down** cuts power, **Space** or **F** fires.
+Biplanes keyboard: **A** or **Left** turns one way, **D** or **Right** turns the other way, **W** or **Up** adds power, **S** or **Down** cuts power, **Space** or **F** fires.
 
-On a touchscreen, tap anywhere to fire. Drag to put a stick under that finger. The first direction locks the stick: left and right only turn, up and down only set power. Let go to switch. A second finger can tap to fire while the stick is held. A plane on the ground cannot fire or be hit. Below flying speed it sinks.
+Ships and submarines use the same keys. Ships: **A** and **D** sail, **W** and **S** aim. Submarines: those keys drift, and fire sends a shot forward.
+
+On a touchscreen, tap anywhere to fire. Drag to put a stick under that finger. The first direction locks the stick. Let go to switch. A second finger can tap to fire while the stick is held. A plane on the ground cannot fire or be hit. Below flying speed it sinks.
 
 ## Tests on this computer
 
@@ -48,10 +56,12 @@ Two headless desktop copies, Ada hosting and Ben joining. Ben found the room by 
 
 `build\biplanes-phone.mp4` is about 9 seconds at 800×360 of the real duel scene, with two local pilots and the touch buttons in view. It is a local preview of how the fight reads at phone size.
 
-`adb devices` listed no phone. Still to do on hardware: install the APK, play across a phone hotspot, host from Windows and from Android, turn and fire together on the physical screen, and try Bluetooth and Bluetooth + Wi-Fi Direct.
+The menu, a biplane duel, Ships, and Submarines each loaded headless on this computer after the four-seat room was added. That run did not repeat the two-computer join above.
+
+`adb devices` listed no phone. Still to do on hardware: install the APK, play across a phone hotspot, host from Windows and from Android, and try the touch stick on a physical screen.
 
 The Nokia JAR that suggested the duel was unpacked and read. No Java ME emulator was available, so it was not played. This game uses its own code, artwork, and sound.
 
 ## Tuning
 
-Round length and flight speed live in `scripts\games\biplanes\tuning.gd`. The shipped round is first to 3, with a short respawn.
+Flight speed lives in `scripts\games\biplanes\tuning.gd`. The match length, the round limit, friendly fire, and the obstacle count are chosen in the room. The default match is first to 3, with one obstacle.

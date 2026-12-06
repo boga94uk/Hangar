@@ -2,6 +2,7 @@ extends RefCounted
 class_name PosterTheme
 
 static func build() -> Theme:
+	var night := PosterArt.is_night()
 	var theme := Theme.new()
 	var text := _font("res://assets/fonts/AtkinsonHyperlegible-Regular.ttf")
 	var bold := _font("res://assets/fonts/AtkinsonHyperlegible-Bold.ttf")
@@ -10,28 +11,33 @@ static func build() -> Theme:
 	theme.default_font_size = 22
 	if bold:
 		theme.set_font("font", "Button", bold)
-	var ghost := _box(PosterArt.IVORY, PosterArt.INK, 2)
-	var hover := _box(Color("fff8ea"), PosterArt.INK, 2)
-	var pressed := _box(PosterArt.IVORY_DEEP, PosterArt.INK, 2)
+	var paper := Color("16202b") if night else PosterArt.IVORY
+	var paper_hot := Color("1d2a38") if night else Color("fff8ea")
+	var ink := PosterArt.ui_ink()
+	var ghost := _box(paper, ink, 2)
+	var hover := _box(paper_hot, ink, 2)
+	var pressed := _box(paper.darkened(0.08) if night else PosterArt.IVORY_DEEP, ink, 2)
 	theme.set_stylebox("normal", "Button", ghost)
 	theme.set_stylebox("hover", "Button", hover)
 	theme.set_stylebox("pressed", "Button", pressed)
-	theme.set_stylebox("focus", "Button", _box(PosterArt.IVORY, PosterArt.VERMILION, 3))
-	theme.set_stylebox("disabled", "Button", _box(Color("e6dcc6"), Color("8d8474"), 2))
-	theme.set_color("font_color", "Button", PosterArt.INK)
-	theme.set_color("font_hover_color", "Button", PosterArt.INK)
-	theme.set_color("font_pressed_color", "Button", PosterArt.INK)
-	theme.set_color("font_disabled_color", "Button", Color("6d6558"))
+	theme.set_stylebox("focus", "Button", _box(paper, PosterArt.VERMILION, 3))
+	theme.set_stylebox("disabled", "Button", _box(Color("24303c") if night else Color("e6dcc6"), Color("5c6a78") if night else Color("8d8474"), 2))
+	theme.set_color("font_color", "Button", ink)
+	theme.set_color("font_hover_color", "Button", ink)
+	theme.set_color("font_pressed_color", "Button", ink)
+	theme.set_color("font_disabled_color", "Button", Color("8ea0b0") if night else Color("6d6558"))
 	theme.set_font_size("font_size", "Button", 20)
-	var line := _box(Color("fffaf0"), PosterArt.INK, 2)
+	var field := Color("101820") if night else Color("fffaf0")
+	var line := _box(field, ink, 2)
 	theme.set_stylebox("normal", "LineEdit", line)
-	theme.set_stylebox("focus", "LineEdit", _box(Color("fffaf0"), PosterArt.VERMILION, 3))
-	theme.set_color("font_color", "LineEdit", PosterArt.INK)
-	theme.set_color("font_placeholder_color", "LineEdit", Color("8a8172"))
+	theme.set_stylebox("focus", "LineEdit", _box(field, PosterArt.VERMILION, 3))
+	theme.set_color("font_color", "LineEdit", ink)
+	theme.set_color("font_placeholder_color", "LineEdit", Color("8ea0b0") if night else Color("8a8172"))
 	theme.set_color("caret_color", "LineEdit", PosterArt.VERMILION)
 	theme.set_font_size("font_size", "LineEdit", 22)
-	theme.set_color("font_color", "Label", PosterArt.INK)
-	theme.set_stylebox("panel", "PanelContainer", _box(Color(0.98, 0.95, 0.89, 0.94), PosterArt.INK, 2))
+	theme.set_color("font_color", "Label", ink)
+	var panel := Color(0.07, 0.1, 0.14, 0.94) if night else Color(0.98, 0.95, 0.89, 0.94)
+	theme.set_stylebox("panel", "PanelContainer", _box(panel, ink, 2))
 	return theme
 
 static func display_font() -> Font:

@@ -18,26 +18,43 @@ const ROUNDEL_RED := Color("c73a2a")
 const PAPER := Color("f4f0e4")
 const COLOR_IDS: PackedStringArray = ["vermilion", "teal", "gold", "navy", "plum", "forest"]
 
+static func is_night() -> bool:
+	return Room.layout_theme == "night"
+
+static func ui_ink() -> Color:
+	return Color("f4e6c8") if is_night() else INK
+
+static func ui_caption() -> Color:
+	return Color("9fd0cc") if is_night() else TEAL_DARK
+
 static func draw_field(ci: CanvasItem, rect: Rect2, time_s: float) -> void:
+	var night := is_night()
 	var sky_bottom := rect.position.y + BiplaneTuning.SKY_BOTTOM * (rect.size.y / BiplaneTuning.WORLD.y)
 	var bands := 12
 	var sky_h := sky_bottom - rect.position.y
+	var sky_top := Color("07111f") if night else IVORY
+	var sky_low := Color("243e62") if night else HORIZON
 	for i in bands:
 		var t := float(i) / float(bands - 1)
-		var color := IVORY.lerp(HORIZON, t)
+		var color := sky_top.lerp(sky_low, t)
 		var y := rect.position.y + sky_h * float(i) / float(bands)
 		var h := sky_h / float(bands) + 1.5
 		ci.draw_rect(Rect2(rect.position.x, y, rect.size.x, h), color)
 	var sun := rect.position + Vector2(rect.size.x * 0.20, rect.size.y * 0.20)
 	var sun_r := minf(rect.size.x, rect.size.y) * 0.075
-	ci.draw_circle(sun, sun_r * 1.18, SUN_RING)
-	ci.draw_circle(sun, sun_r, SUN)
-	_cloud(ci, rect.position + Vector2(rect.size.x * 0.62 + sin(time_s * 0.15) * 16.0, rect.size.y * 0.16), rect.size.y * 0.045)
-	_cloud(ci, rect.position + Vector2(rect.size.x * 0.78 + sin(time_s * 0.11) * 12.0, rect.size.y * 0.28), rect.size.y * 0.032)
+	if night:
+		ci.draw_circle(sun, sun_r * 1.05, Color("c5d4e8"))
+		ci.draw_circle(sun, sun_r * 0.72, Color("f4f7fb"))
+	else:
+		ci.draw_circle(sun, sun_r * 1.18, SUN_RING)
+		ci.draw_circle(sun, sun_r, SUN)
+	if not night:
+		_cloud(ci, rect.position + Vector2(rect.size.x * 0.62 + sin(time_s * 0.15) * 16.0, rect.size.y * 0.16), rect.size.y * 0.045)
+		_cloud(ci, rect.position + Vector2(rect.size.x * 0.78 + sin(time_s * 0.11) * 12.0, rect.size.y * 0.28), rect.size.y * 0.032)
 	var far := _ridge_poly(rect, sky_bottom - rect.size.y * 0.035, 0.055, 11)
 	var near := _ridge_poly(rect, sky_bottom + rect.size.y * 0.012, 0.085, 7)
-	ci.draw_colored_polygon(far, RIDGE_FAR)
-	ci.draw_colored_polygon(near, RIDGE_NEAR)
+	ci.draw_colored_polygon(far, Color("1a2836") if night else RIDGE_FAR)
+	ci.draw_colored_polygon(near, Color("101820") if night else RIDGE_NEAR)
 	ci.draw_polyline(_crest(near), Color(0.93, 0.89, 0.80, 0.35), maxf(2.0, rect.size.y * 0.004), true)
 	_shed(ci, rect)
 
@@ -139,8 +156,33 @@ static func draw_bullet(ci: CanvasItem, pos: Vector2, vel: Vector2, role: String
 	ci.draw_circle(pos, 1.3, PAPER)
 
 static func draw_smoke(ci: CanvasItem, pos: Vector2, radius: float, alpha: float) -> void:
-	ci.draw_circle(pos, radius, Color(0.35, 0.38, 0.42, alpha * 0.55))
-	ci.draw_circle(pos + Vector2(radius * 0.2, -radius * 0.15), radius * 0.62, Color(0.78, 0.76, 0.70, alpha * 0.45))
+	var haze := clampf(alpha, 0.0, 1.0)
+	ci.draw_circle(pos + Vector2(radius * 0.08, radius * 0.22), radius * 1.15, Color(0.22, 0.24, 0.27, haze * 0.18))
+	ci.draw_circle(pos + Vector2(-radius * 0.28, radius * 0.05), radius * 0.78, Color(0.38, 0.40, 0.43, haze * 0.28))
+	ci.draw_circle(pos, radius * 0.7, Color(0.55, 0.56, 0.58, haze * 0.34))
+	ci.draw_circle(pos + Vector2(radius * 0.22, -radius * 0.32), radius * 0.46, Color(0.82, 0.81, 0.76, haze * 0.32))
+	ci.draw_circle(pos + Vector2(-radius * 0.05, -radius * 0.55), radius * 0.24, Color(0.94, 0.93, 0.90, haze * 0.22))
+
+static func draw_bird(ci: CanvasItem, pos: Vector2, flap: float, perched: bool) -> void:
+	var wing := 7.0 + (0.0 if perched else sin(flap) * 5.0)
+	var body := Color("2a241c")
+	ci.draw_colored_polygon(PackedVector2Array([
+		pos + Vector2(-8, 1),
+		pos + Vector2(-1, -wing),
+		pos + Vector2(2, 0),
+	]), Color("3e3428"))
+	ci.draw_colored_polygon(PackedVector2Array([
+		pos + Vector2(-8, 1),
+		pos + Vector2(-1, wing),
+		pos + Vector2(2, 0),
+	]), Color("2c241c"))
+	ci.draw_circle(pos, 4.2, body)
+	ci.draw_colored_polygon(PackedVector2Array([
+		pos + Vector2(3, -1),
+		pos + Vector2(9, 0),
+		pos + Vector2(3, 2),
+	]), Color("c48612"))
+	ci.draw_circle(pos + Vector2(1.5, -1.2), 0.8, Color("f4e6c8"))
 
 static func draw_flame(ci: CanvasItem, pos: Vector2, scale: float, time_s: float) -> void:
 	var flick := 0.72 + 0.28 * sin(time_s * 34.0)

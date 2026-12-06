@@ -3,8 +3,8 @@ class_name NetTransport
 
 # Seam for every connection the room can use.
 # LanTransport is shared GDScript and runs on Windows and Android.
-# The same calls are what a later macOS, iOS, Bluetooth, or Wi-Fi Direct
-# plugin fills in. The room never mentions a socket type.
+# The same calls are what a later macOS or iOS plugin fills in.
+# The room never mentions a socket type.
 
 func id() -> String:
 	return ""

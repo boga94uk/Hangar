@@ -39,7 +39,7 @@ func is_hosting() -> bool:
 func host(info: Dictionary) -> Error:
 	close()
 	_peer = ENetMultiplayerPeer.new()
-	var err := _peer.create_server(GAME_PORT, 1)
+	var err := _peer.create_server(GAME_PORT, 3)
 	if err != OK:
 		_peer = null
 		return err

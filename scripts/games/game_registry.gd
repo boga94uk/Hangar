@@ -6,9 +6,23 @@ func _ready() -> void:
 	register({
 		"id": "biplanes",
 		"title": "Biplanes",
-		"players": 2,
+		"players": 4,
 		"scene": "res://scenes/biplanes.tscn",
-		"summary": "First to three. Turn, fly, and fire.",
+		"summary": "Turn, fly, and fire.",
+	})
+	register({
+		"id": "ships",
+		"title": "Ships",
+		"players": 4,
+		"scene": "res://scenes/ships.tscn",
+		"summary": "Sail, aim, and lob a shell.",
+	})
+	register({
+		"id": "submarines",
+		"title": "Submarines",
+		"players": 4,
+		"scene": "res://scenes/subs.tscn",
+		"summary": "Dive, drift, and fire forward.",
 	})
 
 func register(game: Dictionary) -> void:

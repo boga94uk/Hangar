@@ -42,6 +42,7 @@ func _ready() -> void:
 	_paint_transports()
 	_paint_note()
 	_apply_screen()
+	_apply_chrome()
 
 func _process(_delta: float) -> void:
 	queue_redraw()
@@ -81,6 +82,12 @@ func _build() -> void:
 	_color_caption = _caption("")
 	_color_caption.name = "ColorCaption"
 	menu_box.add_child(_color_caption)
+	menu_box.add_child(_caption("Layout"))
+	var theme_button := _action("Day", "ThemeButton", "ghost")
+	theme_button.pressed.connect(_toggle_theme)
+	menu_box.add_child(theme_button)
+	menu_box.add_child(_caption("Match"))
+	menu_box.add_child(_rules_box("Menu"))
 	var practice := _action("Versus bot", "VersusBot", "vermilion")
 	practice.pressed.connect(_versus_bot)
 	menu_box.add_child(practice)
@@ -163,6 +170,8 @@ func _build() -> void:
 	_summary = _body("")
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	room_box.add_child(_summary)
+	room_box.add_child(_caption("Match"))
+	room_box.add_child(_rules_box("Room"))
 	var leave := _action("Leave room", "LeaveRoom", "ink")
 	leave.pressed.connect(func() -> void:
 		Room.depart()
@@ -298,6 +307,71 @@ func _color_row() -> HBoxContainer:
 		row.add_child(button)
 	return row
 
+func _rules_box(prefix: String) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	box.add_child(_rule_button(prefix, "win"))
+	box.add_child(_rule_button(prefix, "ammo"))
+	box.add_child(_rule_button(prefix, "obstacles"))
+	box.add_child(_rule_button(prefix, "friendly"))
+	return box
+
+func _rule_button(prefix: String, key: String) -> Button:
+	var button := _action("", "Rule_%s_%s" % [prefix, key], "ghost")
+	button.pressed.connect(_press_rule.bind(key))
+	return button
+
+func _press_rule(key: String) -> void:
+	match key:
+		"win":
+			Room.cycle_win()
+		"ammo":
+			Room.cycle_ammo()
+		"obstacles":
+			Room.cycle_obstacles()
+		"friendly":
+			Room.set_match_rule("friendly", not Room.friendly_fire)
+	_paint_rules()
+
+func _toggle_theme() -> void:
+	Room.set_layout_theme("day" if Room.layout_theme == "night" else "night")
+	_apply_chrome()
+
+func _apply_chrome() -> void:
+	theme = PosterTheme.build()
+	_tone(self)
+	_paint_transports()
+	_paint_colors()
+	_paint_rules()
+
+func _paint_rules() -> void:
+	var texts := {
+		"win": Room.win_label(),
+		"ammo": Room.ammo_label(),
+		"obstacles": Room.obstacle_label(),
+		"friendly": Room.friendly_label(),
+	}
+	var locked := Room.is_online() and not Room.is_host()
+	for prefix in ["Menu", "Room"]:
+		for key in texts.keys():
+			var button := find_child("Rule_%s_%s" % [prefix, key], true, false) as Button
+			if button == null:
+				continue
+			button.text = str(texts[key])
+			button.disabled = locked
+	var theme_button := find_child("ThemeButton", true, false) as Button
+	if theme_button:
+		theme_button.text = "Night" if Room.layout_theme == "night" else "Day"
+
+func _tone(node: Node) -> void:
+	for child in node.get_children():
+		if child is Label:
+			var label := child as Label
+			var size := label.get_theme_font_size("font_size")
+			var color := PosterArt.ui_caption() if size > 0 and size <= 16 else PosterArt.ui_ink()
+			label.add_theme_color_override("font_color", color)
+		_tone(child)
+
 func _choose_color(color_id: String) -> void:
 	Room.set_vehicle_color(color_id)
 	_paint_colors()
@@ -347,6 +421,7 @@ func _apply_screen() -> void:
 	_join.visible = _screen == "join" or Room.phase == "joining"
 	_room.visible = _screen == "room"
 	_layout()
+	_paint_rules()
 	if _room.visible:
 		_refresh_room()
 
@@ -406,16 +481,45 @@ func _rebuild_roster() -> void:
 	for child in _roster.get_children():
 		_roster.remove_child(child)
 		child.free()
-	for player in Room.players:
+	var rows: Array = Room.seats if not Room.seats.is_empty() else Room.players
+	for player in rows:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var slot := int(player.get("slot", 0))
+		var kind := str(player.get("kind", "human"))
 		var line := Label.new()
-		var chosen := str(player.get("color", ""))
-		if chosen == "":
-			chosen = Room.color_for_slot(int(player["slot"]))
-		var role := str(PosterArt.swatch(chosen)["label"])
-		var seat := "Host" if int(player["slot"]) == 0 else "Guest"
-		var ready := "Ready" if bool(player["ready"]) else "Not ready"
-		line.text = "%s    %s    %s    %s" % [str(player["name"]), seat, role, ready]
-		_roster.add_child(line)
+		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if kind == "open":
+			line.text = "Seat %d    Open    %s" % [slot + 1, "Team A" if int(player.get("team", 0)) == 0 else "Team B"]
+		elif kind == "closed":
+			line.text = "Seat %d    Closed" % [slot + 1]
+		else:
+			var chosen := str(player.get("color", ""))
+			if chosen == "":
+				chosen = Room.color_for_slot(slot)
+			var role := str(PosterArt.swatch(chosen)["label"])
+			var who := "Computer" if kind == "bot" else str(player.get("name", "Pilot"))
+			var ready := "Ready" if bool(player.get("ready", false)) or kind == "bot" else "Not ready"
+			var team := "Team A" if int(player.get("team", 0)) == 0 else "Team B"
+			line.text = "%s    %s    %s    %s" % [who, team, role, ready]
+		row.add_child(line)
+		if Room.is_host() and kind != "closed":
+			var team_button := Button.new()
+			team_button.text = "Team"
+			team_button.custom_minimum_size = Vector2(84, 44)
+			team_button.focus_mode = Control.FOCUS_NONE
+			PosterTheme.paint_button(team_button, "ghost")
+			team_button.pressed.connect(Room.cycle_team.bind(slot))
+			row.add_child(team_button)
+		if Room.is_host() and kind != "human":
+			var kind_button := Button.new()
+			kind_button.text = "Computer" if kind == "bot" else ("Closed" if kind == "closed" else "Open")
+			kind_button.custom_minimum_size = Vector2(120, 44)
+			kind_button.focus_mode = Control.FOCUS_NONE
+			PosterTheme.paint_button(kind_button, "ghost")
+			kind_button.pressed.connect(Room.cycle_seat_kind.bind(slot))
+			row.add_child(kind_button)
+		_roster.add_child(row)
 
 func _paint_transports() -> void:
 	for transport_id in TransportCatalog.ids():
@@ -458,8 +562,9 @@ func _summary_line() -> String:
 
 func _roster_signature() -> String:
 	var bits: PackedStringArray = []
-	for player in Room.players:
-		bits.append("%s:%s:%s:%s:%s" % [str(player["id"]), str(player["name"]), str(player["slot"]), str(player["ready"]), str(player.get("color", ""))])
+	var rows: Array = Room.seats if not Room.seats.is_empty() else Room.players
+	for player in rows:
+		bits.append("%s:%s:%s:%s:%s:%s:%s" % [str(player.get("id", "")), str(player.get("name", "")), str(player.get("slot", "")), str(player.get("ready", "")), str(player.get("color", "")), str(player.get("kind", "")), str(player.get("team", ""))])
 	return "|".join(bits)
 
 func _show_modal(title: String, body: String) -> void:

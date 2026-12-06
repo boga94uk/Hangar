@@ -4,6 +4,9 @@ var bar_h := 64.0
 var phone := false
 var planes: Array = []
 var hint := "First to 3"
+var clock := ""
+var rounds := ""
+var drive := "plane"
 
 var _throttle := BiplaneTuning.THROTTLE_START
 var _touches := {}
@@ -27,7 +30,14 @@ func stick(delta: float) -> Dictionary:
 		power += 1.0
 	if Input.is_action_pressed("throttle_down"):
 		power -= 1.0
-	_throttle = clampf(_throttle + power * BiplaneTuning.THROTTLE_RATE * delta, 0.0, 1.0)
+	var aim := 0.0
+	if drive == "axis":
+		if Input.is_action_pressed("throttle_up"):
+			aim -= 1.0
+		if Input.is_action_pressed("throttle_down"):
+			aim += 1.0
+	else:
+		_throttle = clampf(_throttle + power * BiplaneTuning.THROTTLE_RATE * delta, 0.0, 1.0)
 	_read_stick(delta)
 	var turn := 0.0
 	if Input.is_action_pressed("turn_left"):
@@ -36,10 +46,12 @@ func stick(delta: float) -> Dictionary:
 		turn += 1.0
 	if phone and _joy_active:
 		turn = _joy_x
+		if drive == "axis":
+			aim = _joy_y
 	var firing := Input.is_action_pressed("fire")
 	var tap := Input.is_action_just_pressed("fire") or _tap_arm
 	_tap_arm = false
-	return {"turn": clampf(turn, -1.0, 1.0), "firing": firing, "tap": tap, "throttle": _throttle}
+	return {"turn": clampf(turn, -1.0, 1.0), "aim": clampf(aim, -1.0, 1.0), "firing": firing, "tap": tap, "throttle": _throttle}
 
 func layout_controls(_sky_bottom: float, screen: Vector2) -> void:
 	var leave := get_node_or_null("LeaveMatch") as Button
@@ -88,23 +100,20 @@ func _draw() -> void:
 	draw_rect(Rect2(0, 0, size.x, bar_h), PosterArt.INK)
 	draw_rect(Rect2(0, bar_h - 4, size.x, 4), _local_body())
 	var font := PosterTheme.text_font(true)
-	var left_name := "Vermilion"
-	var right_name := "Teal"
-	var left_score := 0
-	var right_score := 0
-	if planes.size() > 0:
-		left_name = str(planes[0]["name"])
-		left_score = int(planes[0]["score"])
-	if planes.size() > 1:
-		right_name = str(planes[1]["name"])
-		right_score = int(planes[1]["score"])
+	var left_name := _side_names(0)
+	var right_name := _side_names(1)
+	var left_score := _side_score(0)
+	var right_score := _side_score(1)
 	var baseline := bar_h * 0.68
-	var left_tint := PosterArt.on_ink(str(planes[0].get("role", "vermilion"))) if planes.size() > 0 else PosterArt.VERMILION
-	var right_tint := PosterArt.on_ink(str(planes[1].get("role", "teal"))) if planes.size() > 1 else PosterArt.TEAL
+	var left_tint := PosterArt.on_ink(_side_color(0))
+	var right_tint := PosterArt.on_ink(_side_color(1))
 	draw_string(font, Vector2(22, baseline), "%s   %d" % [left_name, left_score], HORIZONTAL_ALIGNMENT_LEFT, -1, int(bar_h * 0.42), left_tint)
 	var center := hint if phone else "A and D turn     Space fires"
 	var center_size := 18
 	var center_w := font.get_string_size(center, HORIZONTAL_ALIGNMENT_LEFT, -1, center_size).x
+	if clock != "":
+		center = clock + "   " + center
+		center_w = font.get_string_size(center, HORIZONTAL_ALIGNMENT_LEFT, -1, center_size).x
 	draw_string(font, Vector2((size.x - center_w) * 0.5, baseline - 2), center, HORIZONTAL_ALIGNMENT_LEFT, -1, center_size, PosterArt.IVORY)
 	var right := "%d   %s" % [right_score, right_name]
 	var right_size := int(bar_h * 0.42)
@@ -127,6 +136,38 @@ func _draw() -> void:
 		draw_circle(knob, radius * 0.36, _local_body())
 		draw_arc(knob, radius * 0.36, 0.0, TAU, 20, PosterArt.INK, 3.0)
 
+func _side_names(team: int) -> String:
+	var text := ""
+	for plane in planes:
+		if int(plane.get("team", 0 if int(plane.get("slot", 0)) % 2 == 0 else 1)) != team:
+			continue
+		if text != "":
+			text += ", "
+		text += str(plane.get("name", "Pilot"))
+	if text == "":
+		return "Team B" if team == 1 else "Team A"
+	return text
+
+func _side_score(team: int) -> int:
+	var total := 0
+	var any := false
+	for plane in planes:
+		var plane_team := int(plane.get("team", 0 if int(plane.get("slot", 0)) % 2 == 0 else 1))
+		if plane_team != team:
+			continue
+		any = true
+		total += int(plane.get("score", 0))
+	if not any and planes.size() > team:
+		return int(planes[team].get("score", 0))
+	return total
+
+func _side_color(team: int) -> String:
+	for plane in planes:
+		var plane_team := int(plane.get("team", 0 if int(plane.get("slot", 0)) % 2 == 0 else 1))
+		if plane_team == team:
+			return str(plane.get("role", "vermilion"))
+	return "teal" if team == 1 else "vermilion"
+
 func _local_body() -> Color:
 	var slot := Room.local_slot()
 	if slot >= 0 and slot < planes.size():
@@ -139,7 +180,8 @@ func _draw_power() -> void:
 	draw_rect(Rect2(origin, Vector2(width, 12)), Color(PosterArt.INK, 0.55))
 	draw_rect(Rect2(origin, Vector2(width * _throttle, 12)), _local_body())
 	var font := PosterTheme.text_font(true)
-	draw_string(font, origin + Vector2(6, 11), "Power", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, PosterArt.IVORY)
+	var power_label := rounds if rounds != "" else "Power"
+	draw_string(font, origin + Vector2(6, 11), power_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, PosterArt.IVORY)
 
 func _input(event: InputEvent) -> void:
 	if not phone or not visible or _overlay_open():
@@ -194,7 +236,7 @@ func _read_stick(delta: float) -> void:
 		_joy_y = clampf(offset.y / radius, -1.0, 1.0)
 		if absf(_joy_x) < 0.12:
 			_joy_x = 0.0
-		if absf(_joy_y) > 0.2:
+		if drive == "plane" and absf(_joy_y) > 0.2:
 			var target := clampf(0.5 - _joy_y * 0.5, 0.0, 1.0)
 			_throttle = move_toward(_throttle, target, BiplaneTuning.THROTTLE_RATE * delta)
 		break
@@ -250,7 +292,7 @@ func _on_result(summary: Dictionary) -> void:
 	var action := panel.find_child("Action", true, false) as Button
 	action.name = "ResultButton"
 	var winner := str(summary.get("winner_name", "A pilot"))
-	title.text = "%s takes the round" % winner
+	title.text = "The round is a draw" if winner == "Draw" else "%s takes the round" % winner
 	note.text = "%s %s    %s %s" % [
 		str(summary.get("left_name", "")),
 		str(summary.get("left_score", 0)),
