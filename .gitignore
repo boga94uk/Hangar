@@ -1,0 +1,10 @@
+.godot/
+android/
+runtime/
+*.keystore
+export_credentials.cfg
+*.translation
+build/*.exe
+build/*.pck
+build/*.apk
+build/*.idsig

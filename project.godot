@@ -1,0 +1,41 @@
+; Engine configuration file.
+; Hangar: a local room, then a two-pilot duel.
+
+config_version=5
+
+[application]
+
+config/name="Hangar"
+config/version="1.0"
+config/description="A local room for two, and an original aerial duel."
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://icon.svg"
+boot_splash/bg_color=Color(0.956863, 0.901961, 0.784314, 1)
+boot_splash/show_image=false
+
+[autoload]
+
+Flow="*res://scripts/flow/flow_driver.gd"
+Sfx="*res://scripts/audio/sfx.gd"
+Games="*res://scripts/games/game_registry.gd"
+Net="*res://scripts/net/net_service.gd"
+Room="*res://scripts/lobby/room_session.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/window_width_override=1280
+window/size/window_height_override=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+window/energy_saving/keep_screen_on=true
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.243137, 0.305882, 0.360784, 1)
+textures/canvas_textures/default_texture_filter=1
+textures/vram_compression/import_etc2_astc=true

@@ -1,0 +1,469 @@
+extends Control
+
+var _screen := "menu"
+var _menu: PanelContainer
+var _join: PanelContainer
+var _room: PanelContainer
+var _modal: ColorRect
+var _note: Label
+var _status: Label
+var _hint: Label
+var _banner: Label
+var _summary: Label
+var _address: Label
+var _roster: VBoxContainer
+var _room_list: VBoxContainer
+var _name: LineEdit
+var _address_field: LineEdit
+var _start: Button
+var _ready_button: Button
+var _roster_sig := ""
+var _rooms_sig := ""
+var _game_buttons := {}
+
+func _ready() -> void:
+	theme = PosterTheme.build()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if Flow.mode == "preview":
+		get_tree().change_scene_to_file.call_deferred("res://scenes/biplanes.tscn")
+		return
+	_build()
+	if not Room.is_online():
+		var preferred := Room.preferred_transport
+		if preferred == "":
+			preferred = "lan"
+		Net.select_transport(preferred)
+	_name.text = Room.display_name
+	Room.updated.connect(_on_room_updated)
+	Room.join_failed.connect(_on_join_failed)
+	_paint_transports()
+	_paint_note()
+	_apply_screen()
+
+func _process(_delta: float) -> void:
+	queue_redraw()
+	if _join and _join.visible:
+		_refresh_rooms()
+		if _status:
+			if Room.phase == "joining":
+				_status.text = "Reaching the room..."
+			else:
+				var browse := Net.browse_note()
+				_status.text = browse if browse != "" else "Rooms on this network appear here. Or type an address."
+	if _room and _room.visible:
+		_refresh_room()
+
+func _draw() -> void:
+	if size.x < 2.0 or size.y < 2.0:
+		return
+	PosterArt.draw_field(self, Rect2(Vector2.ZERO, size), Time.get_ticks_msec() / 1000.0)
+	if _screen == "menu" and size.x > 980.0:
+		var frame := int(Time.get_ticks_msec() / 50.0)
+		PosterArt.draw_biplane(self, Vector2(size.x * 0.78, size.y * 0.62), -0.12, "vermilion", frame, false, 0.85)
+
+func _build() -> void:
+	_menu = _panel()
+	var menu_box := _column(_menu)
+	menu_box.add_child(_heading("Hangar"))
+	menu_box.add_child(_body("Fly the rival alone, or meet another pilot on the same Wi-Fi."))
+	menu_box.add_child(_caption("Your name"))
+	_name = LineEdit.new()
+	_name.name = "NameField"
+	_name.placeholder_text = "Pilot"
+	_name.max_length = 18
+	_name.custom_minimum_size = Vector2(0, 48)
+	menu_box.add_child(_name)
+	var practice := _action("Versus bot", "VersusBot", "vermilion")
+	practice.pressed.connect(_versus_bot)
+	menu_box.add_child(practice)
+	menu_box.add_child(_caption("How you meet"))
+	var transports := HBoxContainer.new()
+	transports.add_theme_constant_override("separation", 8)
+	menu_box.add_child(transports)
+	for transport_id in TransportCatalog.ids():
+		var sample: NetTransport = TransportCatalog.create(transport_id)
+		var button := Button.new()
+		button.name = "Transport_%s" % transport_id
+		button.text = sample.title()
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size = Vector2(0, 52)
+		button.pressed.connect(_choose_transport.bind(transport_id))
+		transports.add_child(button)
+	var create := _action("Create room", "CreateRoom", "vermilion")
+	create.pressed.connect(_create_room)
+	menu_box.add_child(create)
+	var join := _action("Join nearby room", "JoinNearby", "teal")
+	join.pressed.connect(_open_join)
+	menu_box.add_child(join)
+	_note = _body("")
+	_note.name = "MenuNote"
+	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	menu_box.add_child(_note)
+	_join = _panel()
+	var join_box := _column(_join)
+	join_box.add_child(_heading("Nearby"))
+	_status = _body("Rooms on this network appear here. Or type an address.")
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	join_box.add_child(_status)
+	_room_list = VBoxContainer.new()
+	_room_list.add_theme_constant_override("separation", 8)
+	join_box.add_child(_room_list)
+	join_box.add_child(_caption("Address"))
+	_address_field = LineEdit.new()
+	_address_field.name = "AddressField"
+	_address_field.placeholder_text = "192.168.0.20"
+	_address_field.custom_minimum_size = Vector2(0, 48)
+	join_box.add_child(_address_field)
+	var join_address := _action("Join this address", "JoinAddress", "vermilion")
+	join_address.pressed.connect(_join_typed)
+	join_box.add_child(join_address)
+	var back := _action("Back", "JoinBack", "ghost")
+	back.pressed.connect(_close_join)
+	join_box.add_child(back)
+	_room = _panel()
+	var room_box := _column(_room)
+	room_box.add_child(_heading("Room"))
+	_address = _body("")
+	_address.name = "AddressLabel"
+	_address.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	room_box.add_child(_address)
+	room_box.add_child(_caption("Pilots"))
+	_roster = VBoxContainer.new()
+	_roster.add_theme_constant_override("separation", 4)
+	room_box.add_child(_roster)
+	room_box.add_child(_caption("Game"))
+	for game in Games.list_games():
+		var game_id := str(game["id"])
+		var button := _action("%s    %s" % [str(game["title"]), str(game["summary"])], "Game_%s" % game_id, "ghost")
+		button.pressed.connect(_pick_game.bind(game_id))
+		room_box.add_child(button)
+		_game_buttons[game_id] = button
+	_ready_button = _action("Ready", "ReadyButton", "teal")
+	_ready_button.pressed.connect(_toggle_ready)
+	room_box.add_child(_ready_button)
+	_start = _action("Start", "StartButton", "vermilion")
+	_start.pressed.connect(func() -> void:
+		Room.request_start()
+	)
+	room_box.add_child(_start)
+	_hint = _body("")
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	room_box.add_child(_hint)
+	_banner = _body("")
+	_banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	room_box.add_child(_banner)
+	_summary = _body("")
+	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	room_box.add_child(_summary)
+	var leave := _action("Leave room", "LeaveRoom", "ink")
+	leave.pressed.connect(func() -> void:
+		Room.depart()
+	)
+	room_box.add_child(leave)
+	_modal = ColorRect.new()
+	_modal.color = Color(0.11, 0.14, 0.18, 0.35)
+	_modal.mouse_filter = Control.MOUSE_FILTER_STOP
+	_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_modal.hide()
+	var dialog := PanelContainer.new()
+	dialog.set_anchors_preset(Control.PRESET_CENTER)
+	dialog.offset_left = -260
+	dialog.offset_top = -110
+	dialog.offset_right = 260
+	dialog.offset_bottom = 110
+	_modal.add_child(dialog)
+	var dialog_box := VBoxContainer.new()
+	dialog_box.name = "Box"
+	dialog_box.add_theme_constant_override("separation", 10)
+	dialog.add_child(dialog_box)
+	var modal_title := _heading("")
+	modal_title.name = "ModalTitle"
+	dialog_box.add_child(modal_title)
+	var modal_body := _body("")
+	modal_body.name = "ModalBody"
+	modal_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dialog_box.add_child(modal_body)
+	var modal_button := _action("Back", "ModalButton", "vermilion")
+	modal_button.pressed.connect(func() -> void:
+		_modal.hide()
+	)
+	dialog_box.add_child(modal_button)
+	add_child(_modal)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED:
+		_layout()
+
+func _layout() -> void:
+	if _menu == null:
+		return
+	var column := minf(680.0, maxf(280.0, size.x - 36.0))
+	var left := (size.x - column) * 0.5
+	for panel in [_menu, _join, _room]:
+		if panel == null:
+			continue
+		panel.position = Vector2(left, 12)
+		panel.size = Vector2(column, maxf(120.0, size.y - 24.0))
+
+func _versus_bot() -> void:
+	_commit_name()
+	Flow.versus_bot = true
+	get_tree().change_scene_to_file("res://scenes/biplanes.tscn")
+
+func _create_room() -> void:
+	Flow.versus_bot = false
+	_commit_name()
+	var err := Room.host_room()
+	if err != OK:
+		_show_modal("Room not opened", Room.last_error)
+		return
+	_screen = "room"
+	_apply_screen()
+
+func _open_join() -> void:
+	Flow.versus_bot = false
+	_commit_name()
+	if not Net.available():
+		_show_modal("Cannot look for rooms", Net.unavailable_reason())
+		return
+	_screen = "join"
+	_rooms_sig = ""
+	Net.start_browse()
+	_apply_screen()
+
+func _close_join() -> void:
+	Net.stop_browse()
+	if Room.phase == "joining":
+		Room.phase = "menu"
+		Net.close()
+	_screen = "menu"
+	_apply_screen()
+
+func _join_typed() -> void:
+	_commit_name()
+	var parsed := LanAddress.parse_host(_address_field.text)
+	var err := Room.join_address(str(parsed["host"]), int(parsed["port"]))
+	if err != OK:
+		_show_modal("Could not join", Room.last_error)
+
+func _join_listed(info: Dictionary) -> void:
+	var address := str(info.get("address", ""))
+	if address == "":
+		address = "127.0.0.1"
+	_address_field.text = address
+	_commit_name()
+	var err := Room.join_address(address, int(info.get("port", LanTransport.GAME_PORT)))
+	if err != OK:
+		_show_modal("Could not join", Room.last_error)
+
+func _choose_transport(transport_id: String) -> void:
+	if Room.phase != "menu":
+		return
+	Net.select_transport(transport_id)
+	Room.preferred_transport = transport_id
+	_commit_name()
+	_paint_transports()
+	_paint_note()
+
+func _pick_game(game_id: String) -> void:
+	if not Room.is_host():
+		return
+	Room.select_game(game_id)
+
+func _toggle_ready() -> void:
+	Room.set_local_ready(not Room.local_is_ready())
+
+func _commit_name() -> void:
+	if _name:
+		Room.set_display_name(_name.text)
+
+func _on_room_updated() -> void:
+	if Room.phase == "lobby" and Room.is_online():
+		_screen = "room"
+	_apply_screen()
+
+func _on_join_failed() -> void:
+	_screen = "menu"
+	_apply_screen()
+	_show_modal("Could not join", Room.last_error)
+
+func _apply_screen() -> void:
+	if _menu == null:
+		return
+	if Room.phase == "lobby" and Room.is_online():
+		_screen = "room"
+		Net.stop_browse()
+	_menu.visible = _screen == "menu"
+	_join.visible = _screen == "join" or Room.phase == "joining"
+	_room.visible = _screen == "room"
+	_layout()
+	if _room.visible:
+		_refresh_room()
+
+func _refresh_room() -> void:
+	_address.text = _address_line()
+	var signature := _roster_signature()
+	if signature != _roster_sig:
+		_roster_sig = signature
+		_rebuild_roster()
+	for game_id in _game_buttons.keys():
+		var button: Button = _game_buttons[game_id]
+		var selected := Room.selected_game_id == str(game_id)
+		PosterTheme.paint_button(button, "vermilion" if selected else "ghost")
+	_ready_button.text = "Cancel ready" if Room.local_is_ready() else "Ready"
+	_start.visible = Room.is_host()
+	_start.disabled = not Room.can_start()
+	_hint.text = "%s  %s" % [Room.role_line(), Room.start_hint()]
+	_banner.text = Room.banner
+	_summary.text = _summary_line()
+
+func _refresh_rooms() -> void:
+	var signature := ""
+	for info in Net.rooms():
+		signature += "%s:%s:%s|" % [str(info.get("room_id", "")), str(info.get("phase", "")), str(info.get("players", ""))]
+	if signature == _rooms_sig:
+		return
+	_rooms_sig = signature
+	for child in _room_list.get_children():
+		_room_list.remove_child(child)
+		child.free()
+	var rooms: Array = Net.rooms()
+	if rooms.is_empty():
+		var empty := _body("No rooms yet.")
+		_room_list.add_child(empty)
+		return
+	var listed := 0
+	for info in rooms:
+		var open := str(info.get("phase", "")) == "open"
+		var label := "%s    %s/%s    %s" % [
+			str(info.get("host", "Pilot")),
+			str(info.get("players", 1)),
+			str(info.get("max", 2)),
+			str(info.get("phase", "open")),
+		]
+		if str(info.get("game", "")) != "":
+			label += "    " + str(info.get("game"))
+		var button := _action(label, "RoomRow", "teal" if open else "ghost")
+		if open and listed == 0:
+			button.name = "JoinDiscovered"
+			listed += 1
+		button.disabled = not open
+		var copied := (info as Dictionary).duplicate(true)
+		button.pressed.connect(_join_listed.bind(copied))
+		_room_list.add_child(button)
+
+func _rebuild_roster() -> void:
+	for child in _roster.get_children():
+		_roster.remove_child(child)
+		child.free()
+	for player in Room.players:
+		var line := Label.new()
+		var role := "Vermilion" if int(player["slot"]) == 0 else "Teal"
+		var seat := "Host" if int(player["slot"]) == 0 else "Guest"
+		var ready := "Ready" if bool(player["ready"]) else "Not ready"
+		line.text = "%s    %s    %s    %s" % [str(player["name"]), seat, role, ready]
+		_roster.add_child(line)
+
+func _paint_transports() -> void:
+	for transport_id in TransportCatalog.ids():
+		var button := find_child("Transport_%s" % transport_id, true, false) as Button
+		if button == null:
+			continue
+		var selected := Net.transport_id == transport_id
+		PosterTheme.paint_button(button, "vermilion" if selected else "ghost")
+
+func _paint_note() -> void:
+	if _note == null:
+		return
+	var transport := Net.current()
+	if transport == null:
+		_note.text = ""
+	elif not transport.is_available():
+		_note.text = transport.unavailable_reason()
+	else:
+		_note.text = transport.detail()
+
+func _address_line() -> String:
+	var parts: PackedStringArray = []
+	for ip in Net.local_addresses():
+		if ip.begins_with("127."):
+			continue
+		parts.append("%s:%d" % [ip, LanTransport.GAME_PORT])
+	if parts.is_empty():
+		parts.append("127.0.0.1:%d" % LanTransport.GAME_PORT)
+	return "Other pilot joins at  " + ", ".join(parts)
+
+func _summary_line() -> String:
+	if Room.last_summary.is_empty():
+		return ""
+	return "Last duel   %s %s    %s %s" % [
+		str(Room.last_summary.get("left_name", "")),
+		str(Room.last_summary.get("left_score", 0)),
+		str(Room.last_summary.get("right_score", 0)),
+		str(Room.last_summary.get("right_name", "")),
+	]
+
+func _roster_signature() -> String:
+	var bits: PackedStringArray = []
+	for player in Room.players:
+		bits.append("%s:%s:%s:%s" % [str(player["id"]), str(player["name"]), str(player["slot"]), str(player["ready"])])
+	return "|".join(bits)
+
+func _show_modal(title: String, body: String) -> void:
+	if _modal == null:
+		return
+	var title_label := _modal.find_child("ModalTitle", true, false) as Label
+	var body_label := _modal.find_child("ModalBody", true, false) as Label
+	title_label.text = title
+	body_label.text = body
+	_modal.show()
+
+func _panel() -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(panel)
+	return panel
+
+func _column(panel: PanelContainer) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 10)
+	scroll.add_child(box)
+	return box
+
+func _heading(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_override("font", PosterTheme.display_font())
+	label.add_theme_font_size_override("font_size", 48)
+	label.add_theme_color_override("font_color", PosterArt.INK)
+	return label
+
+func _caption(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_override("font", PosterTheme.text_font(true))
+	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_color_override("font_color", PosterArt.TEAL_DARK)
+	return label
+
+func _body(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 18)
+	label.add_theme_color_override("font_color", PosterArt.INK)
+	return label
+
+func _action(text: String, node_name: String, kind: String) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.text = text
+	button.custom_minimum_size = Vector2(0, 52)
+	PosterTheme.paint_button(button, kind)
+	return button
