@@ -165,7 +165,7 @@ func _make_plane(slot: int) -> Dictionary:
 	var rot: float = float(spawn["rot"])
 	return {
 		"slot": slot,
-		"role": "teal" if slot == 1 else "vermilion",
+		"role": Room.color_for_slot(slot),
 		"name": _pilot_name(slot),
 		"pos": pos,
 		"prev": pos,

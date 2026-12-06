@@ -16,6 +16,7 @@ const TEAL := Color("0e6e6a")
 const TEAL_DARK := Color("083f3e")
 const ROUNDEL_RED := Color("c73a2a")
 const PAPER := Color("f4f0e4")
+const COLOR_IDS: PackedStringArray = ["vermilion", "teal", "gold", "navy", "plum", "forest"]
 
 static func draw_field(ci: CanvasItem, rect: Rect2, time_s: float) -> void:
 	var sky_bottom := rect.position.y + BiplaneTuning.SKY_BOTTOM * (rect.size.y / BiplaneTuning.WORLD.y)
@@ -46,10 +47,42 @@ static func draw_shadow(ci: CanvasItem, x: float, scale: float = 1.0) -> void:
 	ci.draw_circle(Vector2.ZERO, 28.0, Color(0.08, 0.10, 0.12, 0.26))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+static func normalize_color(color_id: String) -> String:
+	if color_id in COLOR_IDS:
+		return color_id
+	return "vermilion"
+
+static func swatch(color_id: String) -> Dictionary:
+	match normalize_color(color_id):
+		"teal":
+			return {"id": "teal", "label": "Teal", "body": TEAL, "dark": TEAL_DARK}
+		"gold":
+			return {"id": "gold", "label": "Gold", "body": Color("c48612"), "dark": Color("7a4e08")}
+		"navy":
+			return {"id": "navy", "label": "Navy", "body": Color("1d3f73"), "dark": Color("10243f")}
+		"plum":
+			return {"id": "plum", "label": "Plum", "body": Color("6b2d6b"), "dark": Color("3d1840")}
+		"forest":
+			return {"id": "forest", "label": "Forest", "body": Color("2d6a32"), "dark": Color("16381a")}
+		_:
+			return {"id": "vermilion", "label": "Vermilion", "body": VERMILION, "dark": VERMILION_DARK}
+
+static func other_than(color_id: String) -> String:
+	if normalize_color(color_id) == "teal":
+		return "vermilion"
+	return "teal"
+
+static func on_ink(color_id: String) -> Color:
+	var body: Color = swatch(color_id)["body"]
+	if body.get_luminance() < 0.2:
+		return body.lightened(0.5)
+	return body
+
 static func draw_biplane(ci: CanvasItem, pos: Vector2, rot: float, role: String, prop_frame: int, flashing: bool, scale: float = 1.0) -> void:
-	var teal := role == "teal"
-	var body := TEAL if teal else VERMILION
-	var body_dark := TEAL_DARK if teal else VERMILION_DARK
+	var paint := swatch(role)
+	var teal := str(paint["id"]) == "teal"
+	var body: Color = paint["body"]
+	var body_dark: Color = paint["dark"]
 	var heading := wrapf(rot, -PI, PI)
 	var draw_rot := heading
 	var draw_scale := Vector2(scale, scale)
@@ -100,7 +133,7 @@ static func draw_bullet(ci: CanvasItem, pos: Vector2, vel: Vector2, role: String
 	var dir := vel.normalized()
 	if dir.length_squared() < 0.01:
 		dir = Vector2.RIGHT
-	var tint := TEAL if role == "teal" else VERMILION
+	var tint: Color = swatch(role)["body"]
 	ci.draw_line(pos - dir * 12.0, pos + dir * 3.0, Color("fff8e6"), 3.2)
 	ci.draw_circle(pos, 3.0, tint)
 	ci.draw_circle(pos, 1.3, PAPER)

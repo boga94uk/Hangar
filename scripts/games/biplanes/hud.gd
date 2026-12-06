@@ -86,7 +86,7 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, size.x, bar_h), PosterArt.INK)
-	draw_rect(Rect2(0, bar_h - 4, size.x, 4), PosterArt.VERMILION)
+	draw_rect(Rect2(0, bar_h - 4, size.x, 4), _local_body())
 	var font := PosterTheme.text_font(true)
 	var left_name := "Vermilion"
 	var right_name := "Teal"
@@ -99,7 +99,9 @@ func _draw() -> void:
 		right_name = str(planes[1]["name"])
 		right_score = int(planes[1]["score"])
 	var baseline := bar_h * 0.68
-	draw_string(font, Vector2(22, baseline), "%s   %d" % [left_name, left_score], HORIZONTAL_ALIGNMENT_LEFT, -1, int(bar_h * 0.42), PosterArt.VERMILION)
+	var left_tint := PosterArt.on_ink(str(planes[0].get("role", "vermilion"))) if planes.size() > 0 else PosterArt.VERMILION
+	var right_tint := PosterArt.on_ink(str(planes[1].get("role", "teal"))) if planes.size() > 1 else PosterArt.TEAL
+	draw_string(font, Vector2(22, baseline), "%s   %d" % [left_name, left_score], HORIZONTAL_ALIGNMENT_LEFT, -1, int(bar_h * 0.42), left_tint)
 	var center := hint if phone else "A and D turn     Space fires"
 	var center_size := 18
 	var center_w := font.get_string_size(center, HORIZONTAL_ALIGNMENT_LEFT, -1, center_size).x
@@ -107,7 +109,7 @@ func _draw() -> void:
 	var right := "%d   %s" % [right_score, right_name]
 	var right_size := int(bar_h * 0.42)
 	var right_w := font.get_string_size(right, HORIZONTAL_ALIGNMENT_LEFT, -1, right_size).x
-	draw_string(font, Vector2(size.x - right_w - 150, baseline), right, HORIZONTAL_ALIGNMENT_LEFT, -1, right_size, Color("7dccc8"))
+	draw_string(font, Vector2(size.x - right_w - 150, baseline), right, HORIZONTAL_ALIGNMENT_LEFT, -1, right_size, right_tint)
 	_draw_power()
 	if not phone:
 		return
@@ -122,14 +124,20 @@ func _draw() -> void:
 		var knob := origin + offset.limit_length(radius)
 		draw_arc(origin, radius, 0.0, TAU, 36, Color(PosterArt.IVORY, 0.92), 4.0)
 		draw_circle(origin, 5.0, PosterArt.IVORY)
-		draw_circle(knob, radius * 0.36, PosterArt.VERMILION)
+		draw_circle(knob, radius * 0.36, _local_body())
 		draw_arc(knob, radius * 0.36, 0.0, TAU, 20, PosterArt.INK, 3.0)
+
+func _local_body() -> Color:
+	var slot := Room.local_slot()
+	if slot >= 0 and slot < planes.size():
+		return PosterArt.swatch(str(planes[slot].get("role", Room.vehicle_color)))["body"]
+	return PosterArt.swatch(Room.vehicle_color)["body"]
 
 func _draw_power() -> void:
 	var width := 168.0
 	var origin := Vector2((size.x - width) * 0.5, bar_h + 10.0)
 	draw_rect(Rect2(origin, Vector2(width, 12)), Color(PosterArt.INK, 0.55))
-	draw_rect(Rect2(origin, Vector2(width * _throttle, 12)), PosterArt.VERMILION)
+	draw_rect(Rect2(origin, Vector2(width * _throttle, 12)), _local_body())
 	var font := PosterTheme.text_font(true)
 	draw_string(font, origin + Vector2(6, 11), "Power", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, PosterArt.IVORY)
 

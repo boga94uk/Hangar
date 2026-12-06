@@ -14,6 +14,7 @@ var _address: Label
 var _roster: VBoxContainer
 var _room_list: VBoxContainer
 var _name: LineEdit
+var _color_caption: Label
 var _address_field: LineEdit
 var _start: Button
 var _ready_button: Button
@@ -35,6 +36,7 @@ func _ready() -> void:
 			preferred = "lan"
 		Net.select_transport(preferred)
 	_name.text = Room.display_name
+	_paint_colors()
 	Room.updated.connect(_on_room_updated)
 	Room.join_failed.connect(_on_join_failed)
 	_paint_transports()
@@ -60,7 +62,7 @@ func _draw() -> void:
 	PosterArt.draw_field(self, Rect2(Vector2.ZERO, size), Time.get_ticks_msec() / 1000.0)
 	if _screen == "menu" and size.x > 980.0:
 		var frame := int(Time.get_ticks_msec() / 50.0)
-		PosterArt.draw_biplane(self, Vector2(size.x * 0.78, size.y * 0.62), -0.12, "vermilion", frame, false, 0.85)
+		PosterArt.draw_biplane(self, Vector2(size.x * 0.78, size.y * 0.62), -0.12, Room.vehicle_color, frame, false, 0.85)
 
 func _build() -> void:
 	_menu = _panel()
@@ -74,6 +76,11 @@ func _build() -> void:
 	_name.max_length = 18
 	_name.custom_minimum_size = Vector2(0, 48)
 	menu_box.add_child(_name)
+	menu_box.add_child(_caption("Vehicle color"))
+	menu_box.add_child(_color_row())
+	_color_caption = _caption("")
+	_color_caption.name = "ColorCaption"
+	menu_box.add_child(_color_caption)
 	var practice := _action("Versus bot", "VersusBot", "vermilion")
 	practice.pressed.connect(_versus_bot)
 	menu_box.add_child(practice)
@@ -274,6 +281,48 @@ func _pick_game(game_id: String) -> void:
 func _toggle_ready() -> void:
 	Room.set_local_ready(not Room.local_is_ready())
 
+func _color_row() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "ColorRow"
+	row.add_theme_constant_override("separation", 6)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	for color_id in PosterArt.COLOR_IDS:
+		var button := Button.new()
+		button.name = "Color_%s" % color_id
+		button.text = ""
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(36, 36)
+		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		button.tooltip_text = str(PosterArt.swatch(color_id)["label"])
+		button.pressed.connect(_choose_color.bind(color_id))
+		row.add_child(button)
+	return row
+
+func _choose_color(color_id: String) -> void:
+	Room.set_vehicle_color(color_id)
+	_paint_colors()
+
+func _paint_colors() -> void:
+	if _color_caption:
+		_color_caption.text = str(PosterArt.swatch(Room.vehicle_color)["label"])
+	for color_id in PosterArt.COLOR_IDS:
+		var button := find_child("Color_%s" % color_id, true, false) as Button
+		if button == null:
+			continue
+		var body: Color = PosterArt.swatch(color_id)["body"]
+		var selected := PosterArt.normalize_color(Room.vehicle_color) == color_id
+		var box := StyleBoxFlat.new()
+		box.bg_color = body
+		box.border_color = PosterArt.INK if selected else body.darkened(0.35)
+		box.set_border_width_all(4 if selected else 2)
+		box.set_corner_radius_all(8)
+		box.content_margin_left = 4
+		box.content_margin_right = 4
+		box.content_margin_top = 4
+		box.content_margin_bottom = 4
+		for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+			button.add_theme_stylebox_override(state, box)
+
 func _commit_name() -> void:
 	if _name:
 		Room.set_display_name(_name.text)
@@ -359,7 +408,10 @@ func _rebuild_roster() -> void:
 		child.free()
 	for player in Room.players:
 		var line := Label.new()
-		var role := "Vermilion" if int(player["slot"]) == 0 else "Teal"
+		var chosen := str(player.get("color", ""))
+		if chosen == "":
+			chosen = Room.color_for_slot(int(player["slot"]))
+		var role := str(PosterArt.swatch(chosen)["label"])
 		var seat := "Host" if int(player["slot"]) == 0 else "Guest"
 		var ready := "Ready" if bool(player["ready"]) else "Not ready"
 		line.text = "%s    %s    %s    %s" % [str(player["name"]), seat, role, ready]
@@ -407,7 +459,7 @@ func _summary_line() -> String:
 func _roster_signature() -> String:
 	var bits: PackedStringArray = []
 	for player in Room.players:
-		bits.append("%s:%s:%s:%s" % [str(player["id"]), str(player["name"]), str(player["slot"]), str(player["ready"])])
+		bits.append("%s:%s:%s:%s:%s" % [str(player["id"]), str(player["name"]), str(player["slot"]), str(player["ready"]), str(player.get("color", ""))])
 	return "|".join(bits)
 
 func _show_modal(title: String, body: String) -> void:

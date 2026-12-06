@@ -18,8 +18,8 @@ Either side can host.
 
 ## A match
 
-1. Type a display name.
-2. Choose **Versus bot** to fly the vermilion plane against the teal rival. No second device is required.
+1. Type a display name and pick a vehicle color. Vermilion is the default. The choice is remembered.
+2. Choose **Versus bot** to fly that color against a rival in another color. No second device is required.
 3. To meet someone, choose **Wi-Fi network**, then **Create room** or **Join nearby room**. Rooms on the local network show up in the list. If the list stays empty, type the host address. The game port is **49001**.
 4. When both pilots are in the room, the host selects **Biplanes**. Both press **Ready**. The host presses **Start**.
 5. Both planes start on the ground. Add power, roll, then pull the nose up to take off. The takeoff roll is safe. After the plane has climbed clear, touching the ground or the hangar destroys it at once and scores for the other pilot. Climbing still bleeds speed. Diving still builds it. **W** and **S** change engine power, and so does the up and down of the touch stick. Bullets fly straight to the edge of the screen and stop there. One hit smokes, the second catches fire, the third is the bang. First to three bangs wins.

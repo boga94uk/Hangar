@@ -5,6 +5,13 @@ var sim: Node
 func _process(_delta: float) -> void:
 	queue_redraw()
 
+func _role_for_slot(slot: int) -> String:
+	if sim != null:
+		for plane in sim.planes:
+			if int(plane.get("slot", -1)) == slot:
+				return str(plane.get("role", "vermilion"))
+	return Room.color_for_slot(slot)
+
 func _draw_trail(trail: PackedVector2Array, color: Color) -> void:
 	var run := PackedVector2Array()
 	for point in trail:
@@ -31,14 +38,12 @@ func _draw() -> void:
 		var trail: PackedVector2Array = sim.trails[slot]
 		if trail.size() < 2:
 			continue
-		var role := "teal" if int(slot) == 1 else "vermilion"
-		var tint := PosterArt.TEAL if role == "teal" else PosterArt.VERMILION
+		var tint: Color = PosterArt.swatch(_role_for_slot(int(slot)))["body"]
 		_draw_trail(trail, Color(tint.r, tint.g, tint.b, 0.4))
 	for bullet in sim.bullets:
-		var role := "teal" if int(bullet["owner"]) == 1 else "vermilion"
 		var pos: Vector2 = bullet["render_pos"]
 		var vel: Vector2 = bullet["vel"]
-		PosterArt.draw_bullet(self, pos, vel, role)
+		PosterArt.draw_bullet(self, pos, vel, _role_for_slot(int(bullet["owner"])))
 	var prop := int(float(sim.age) / 0.05)
 	for plane in sim.planes:
 		if not bool(plane["alive"]):

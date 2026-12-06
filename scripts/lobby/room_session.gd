@@ -8,6 +8,7 @@ signal result_posted(summary: Dictionary)
 const MAIN := "res://scenes/main.tscn"
 
 var display_name := "Pilot"
+var vehicle_color := "vermilion"
 var preferred_transport := "lan"
 var players: Array = []
 var selected_game_id := ""
@@ -48,6 +49,22 @@ func set_display_name(raw: String) -> void:
 	display_name = clean_name(raw)
 	_save_profile()
 
+func set_vehicle_color(color_id: String) -> void:
+	vehicle_color = PosterArt.normalize_color(color_id)
+	_save_profile()
+
+func color_for_slot(slot: int) -> String:
+	for player in players:
+		if int(player.get("slot", -1)) == slot:
+			var chosen := str(player.get("color", ""))
+			if chosen != "":
+				return PosterArt.normalize_color(chosen)
+	if not is_online() and slot != 0:
+		return PosterArt.other_than(vehicle_color)
+	if slot == local_slot() or slot == 0:
+		return PosterArt.normalize_color(vehicle_color)
+	return PosterArt.other_than(vehicle_color)
+
 func clean_name(raw: String) -> String:
 	var text := raw.strip_edges().replace("\n", " ").replace("|", "").replace("\t", " ")
 	if text.length() > 18:
@@ -82,9 +99,8 @@ func local_is_ready() -> bool:
 	return false
 
 func role_line() -> String:
-	if local_slot() == 0:
-		return "You fly the vermilion plane."
-	return "You fly the teal plane."
+	var paint := PosterArt.swatch(color_for_slot(local_slot()))
+	return "You fly the %s plane." % str(paint["label"]).to_lower()
 
 func can_start() -> bool:
 	if not is_host() or phase != "lobby":
@@ -126,6 +142,7 @@ func host_room() -> Error:
 		"name": display_name,
 		"ready": false,
 		"slot": 0,
+		"color": vehicle_color,
 	}]
 	selected_game_id = ""
 	banner = ""
@@ -288,7 +305,7 @@ func _advertisement() -> Dictionary:
 func _on_session_connected() -> void:
 	if phase != "joining":
 		return
-	hello.rpc_id(1, display_name)
+	hello.rpc_id(1, display_name, vehicle_color)
 
 func _on_session_failed() -> void:
 	_fail_join("Could not reach the room. Check the address and that both devices share a Wi-Fi network or a hotspot.")
@@ -330,7 +347,7 @@ func _on_host_gone() -> void:
 		updated.emit()
 
 @rpc("any_peer", "reliable")
-func hello(player_name: String) -> void:
+func hello(player_name: String, color_id: String = "") -> void:
 	if not multiplayer.is_server():
 		return
 	var sender := multiplayer.get_remote_sender_id()
@@ -345,11 +362,13 @@ func hello(player_name: String) -> void:
 		reject.rpc_id(sender, "That room is full.")
 		_drop_later(sender)
 		return
+	var guest_color := PosterArt.normalize_color(color_id) if color_id != "" else PosterArt.other_than(vehicle_color)
 	players.append({
 		"id": sender,
 		"name": clean_name(player_name),
 		"ready": false,
 		"slot": 1,
+		"color": guest_color,
 	})
 	banner = ""
 	_broadcast()
@@ -484,10 +503,12 @@ func _load_profile() -> void:
 	if cfg.load("user://profile.cfg") != OK:
 		return
 	display_name = clean_name(str(cfg.get_value("player", "name", "Pilot")))
+	vehicle_color = PosterArt.normalize_color(str(cfg.get_value("player", "color", "vermilion")))
 	preferred_transport = str(cfg.get_value("player", "transport", "lan"))
 
 func _save_profile() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("player", "name", display_name)
+	cfg.set_value("player", "color", vehicle_color)
 	cfg.set_value("player", "transport", Net.transport_id)
 	cfg.save("user://profile.cfg")
