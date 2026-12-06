@@ -1,9 +1,63 @@
 extends Node2D
 
 var sim: Node
+var _soot: Array[Dictionary] = []
+var _soot_wait := 0.0
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_step_soot(delta)
 	queue_redraw()
+
+func _step_soot(delta: float) -> void:
+	if sim == null:
+		return
+	_soot_wait -= delta
+	if _soot_wait <= 0.0 and _soot.size() < 48:
+		_soot_wait = 0.1
+		for craft in sim.planes:
+			if not bool(craft["alive"]):
+				continue
+			var damage := int(craft.get("damage", 0))
+			if damage < 1:
+				continue
+			var face := float(craft["facing"])
+			var pos := Vector2(float(craft["x"]), float(craft["y"]))
+			var span := randf_range(0.7, 1.1)
+			_soot.append({
+				"pos": pos + Vector2(-16.0 * face, -8.0),
+				"vel": Vector2(randf_range(-8.0, 8.0), randf_range(-26.0, -10.0)),
+				"life": span,
+				"span": span,
+				"radius": randf_range(12.0, 18.0),
+				"kind": "smoke",
+			})
+			if damage >= 2:
+				_soot.append({
+					"pos": pos + Vector2(14.0 * face, -8.0),
+					"vel": Vector2(randf_range(-8.0, 8.0), randf_range(-24.0, -8.0)),
+					"life": span,
+					"span": span,
+					"radius": randf_range(11.0, 16.0),
+					"kind": "smoke",
+				})
+			if damage >= 3:
+				var oil_span := randf_range(1.3, 1.9)
+				_soot.append({
+					"pos": pos + Vector2(-26.0 * face, 16.0),
+					"vel": Vector2(-18.0 * face, randf_range(-2.0, 2.0)),
+					"life": oil_span,
+					"span": oil_span,
+					"radius": randf_range(10.0, 16.0),
+					"kind": "oil",
+				})
+	var kept: Array[Dictionary] = []
+	for puff in _soot:
+		puff["life"] = float(puff["life"]) - delta
+		puff["pos"] = (puff["pos"] as Vector2) + (puff["vel"] as Vector2) * delta
+		puff["radius"] = float(puff["radius"]) + (6.0 if str(puff["kind"]) == "oil" else 12.0) * delta
+		if float(puff["life"]) > 0.0:
+			kept.append(puff)
+	_soot = kept
 
 func _draw() -> void:
 	if sim == null:
@@ -40,6 +94,14 @@ func _draw() -> void:
 	for shell in sim.shells:
 		draw_circle(shell["pos"], 4.0, Color("f4e6c8"))
 		draw_circle(shell["pos"], 2.0, PosterArt.swatch(str(shell.get("color", "vermilion")))["body"])
+	for puff in _soot:
+		var life := float(puff["life"])
+		var span := float(puff["span"])
+		var alpha := clampf(life / span, 0.0, 1.0)
+		if str(puff["kind"]) == "oil":
+			PosterArt.draw_slick(self, puff["pos"], float(puff["radius"]), alpha * 0.85)
+		else:
+			PosterArt.draw_smoke(self, puff["pos"], float(puff["radius"]), alpha, float(sim.age))
 	for craft in sim.planes:
 		if not bool(craft["alive"]):
 			continue
@@ -80,12 +142,7 @@ func _ship(craft: Dictionary) -> void:
 	var aim := float(craft["aim"])
 	var muzzle := pos + Vector2(cos(aim) * 28.0 * face, -sin(aim) * 28.0)
 	draw_line(pos + Vector2(0, -4), muzzle, PosterArt.INK, 3.0)
-	if damage >= 1:
-		PosterArt.draw_smoke(self, pos + Vector2(-16 * face, -6), 8, 0.8)
-	if damage >= 2:
-		PosterArt.draw_smoke(self, pos + Vector2(16 * face, -6), 8, 0.75)
 	if damage >= 3:
 		PosterArt.draw_flame(self, pos + Vector2(-16 * face, -4), 0.8, float(sim.age))
-		draw_circle(pos + Vector2(-30 * face, 16), 10, Color(0.08, 0.08, 0.07, 0.55))
 	if damage >= 4:
 		PosterArt.draw_flame(self, pos + Vector2(16 * face, -4), 0.9, float(sim.age) + 1.0)

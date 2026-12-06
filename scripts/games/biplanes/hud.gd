@@ -107,18 +107,14 @@ func _draw() -> void:
 	var baseline := bar_h * 0.68
 	var left_tint := PosterArt.on_ink(_side_color(0))
 	var right_tint := PosterArt.on_ink(_side_color(1))
-	draw_string(font, Vector2(22, baseline), "%s   %d" % [left_name, left_score], HORIZONTAL_ALIGNMENT_LEFT, -1, int(bar_h * 0.42), left_tint)
-	var center := hint if phone else "A and D turn     Space fires"
+	var center := clock if clock != "" else hint
 	var center_size := 18
-	var center_w := font.get_string_size(center, HORIZONTAL_ALIGNMENT_LEFT, -1, center_size).x
-	if clock != "":
-		center = clock + "   " + center
-		center_w = font.get_string_size(center, HORIZONTAL_ALIGNMENT_LEFT, -1, center_size).x
-	draw_string(font, Vector2((size.x - center_w) * 0.5, baseline - 2), center, HORIZONTAL_ALIGNMENT_LEFT, -1, center_size, PosterArt.IVORY)
-	var right := "%d   %s" % [right_score, right_name]
-	var right_size := int(bar_h * 0.42)
-	var right_w := font.get_string_size(right, HORIZONTAL_ALIGNMENT_LEFT, -1, right_size).x
-	draw_string(font, Vector2(size.x - right_w - 150, baseline), right, HORIZONTAL_ALIGNMENT_LEFT, -1, right_size, right_tint)
+	var center_w := minf(360.0, font.get_string_size(center, HORIZONTAL_ALIGNMENT_LEFT, -1, center_size).x)
+	var side_w := maxf(90.0, (size.x - center_w - 180.0) * 0.5)
+	var name_size := int(bar_h * 0.38)
+	draw_string(font, Vector2(18, baseline), "%s   %d" % [left_name, left_score], HORIZONTAL_ALIGNMENT_LEFT, side_w, name_size, left_tint)
+	draw_string(font, Vector2((size.x - center_w) * 0.5, baseline - 2), center, HORIZONTAL_ALIGNMENT_CENTER, center_w, center_size, PosterArt.IVORY)
+	draw_string(font, Vector2(size.x - side_w - 140.0, baseline), "%d   %s" % [right_score, right_name], HORIZONTAL_ALIGNMENT_RIGHT, side_w, name_size, right_tint)
 	_draw_power()
 	if not phone:
 		return
@@ -176,12 +172,12 @@ func _local_body() -> Color:
 
 func _draw_power() -> void:
 	var width := 168.0
-	var origin := Vector2((size.x - width) * 0.5, bar_h + 10.0)
-	draw_rect(Rect2(origin, Vector2(width, 12)), Color(PosterArt.INK, 0.55))
-	draw_rect(Rect2(origin, Vector2(width * _throttle, 12)), _local_body())
+	var origin := Vector2((size.x - width) * 0.5, bar_h + 18.0)
 	var font := PosterTheme.text_font(true)
 	var power_label := rounds if rounds != "" else "Power"
-	draw_string(font, origin + Vector2(6, 11), power_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, PosterArt.IVORY)
+	draw_string(font, origin + Vector2(0, -16), power_label, HORIZONTAL_ALIGNMENT_LEFT, width, 14, PosterArt.ui_ink())
+	draw_rect(Rect2(origin, Vector2(width, 10)), Color(PosterArt.INK, 0.55))
+	draw_rect(Rect2(origin, Vector2(width * _throttle, 10)), _local_body())
 
 func _input(event: InputEvent) -> void:
 	if not phone or not visible or _overlay_open():
@@ -277,7 +273,7 @@ func _build_leave() -> void:
 	button.text = "Leave"
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_filter = Control.MOUSE_FILTER_STOP
-	PosterTheme.paint_button(button, "ghost")
+	PosterTheme.paint_button(button, "paper")
 	button.pressed.connect(func() -> void:
 		Room.depart()
 	)
@@ -346,7 +342,7 @@ func _overlay(node_name: String) -> Control:
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.add_theme_font_override("font", PosterTheme.display_font())
 	title.add_theme_font_size_override("font_size", 36)
-	title.add_theme_color_override("font_color", PosterArt.INK)
+	title.add_theme_color_override("font_color", PosterArt.ui_ink())
 	box.add_child(title)
 	var note := Label.new()
 	note.name = "Note"

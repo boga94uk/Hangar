@@ -735,15 +735,15 @@ func _summary() -> Dictionary:
 	}
 
 func _puff(at: Vector2, kind: String = "smoke") -> void:
-	var count := 4 if kind == "smoke" else 6
+	var count := 5 if kind == "smoke" else 7
 	for _i in count:
-		var span := randf_range(0.45, 0.8)
+		var span := randf_range(0.75, 1.2)
 		smokes.append({
-			"pos": at + Vector2(randf_range(-6, 6), randf_range(-5, 5)),
-			"vel": Vector2(randf_range(-22, 22), randf_range(-16, 8)),
+			"pos": at + Vector2(randf_range(-8, 8), randf_range(-6, 6)),
+			"vel": Vector2(randf_range(-20, 20), randf_range(-42, -10)),
 			"life": span,
 			"span": span,
-			"radius": randf_range(5, 9),
+			"radius": randf_range(8, 14),
 			"kind": kind,
 		})
 
@@ -765,7 +765,8 @@ func _animate_smoke(delta: float) -> void:
 	for puff in smokes:
 		puff["life"] = float(puff["life"]) - delta
 		puff["pos"] = (puff["pos"] as Vector2) + (puff["vel"] as Vector2) * delta
-		puff["radius"] = float(puff["radius"]) + 8.0 * delta
+		puff["radius"] = float(puff["radius"]) + 18.0 * delta
+		puff["vel"] = (puff["vel"] as Vector2) + Vector2(0.0, -12.0) * delta
 		if float(puff["life"]) > 0.0:
 			kept.append(puff)
 	smokes = kept

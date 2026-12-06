@@ -155,13 +155,40 @@ static func draw_bullet(ci: CanvasItem, pos: Vector2, vel: Vector2, role: String
 	ci.draw_circle(pos, 3.0, tint)
 	ci.draw_circle(pos, 1.3, PAPER)
 
-static func draw_smoke(ci: CanvasItem, pos: Vector2, radius: float, alpha: float) -> void:
+static func draw_smoke(ci: CanvasItem, pos: Vector2, radius: float, alpha: float, phase: float = 0.0) -> void:
 	var haze := clampf(alpha, 0.0, 1.0)
-	ci.draw_circle(pos + Vector2(radius * 0.08, radius * 0.22), radius * 1.15, Color(0.22, 0.24, 0.27, haze * 0.18))
-	ci.draw_circle(pos + Vector2(-radius * 0.28, radius * 0.05), radius * 0.78, Color(0.38, 0.40, 0.43, haze * 0.28))
-	ci.draw_circle(pos, radius * 0.7, Color(0.55, 0.56, 0.58, haze * 0.34))
-	ci.draw_circle(pos + Vector2(radius * 0.22, -radius * 0.32), radius * 0.46, Color(0.82, 0.81, 0.76, haze * 0.32))
-	ci.draw_circle(pos + Vector2(-radius * 0.05, -radius * 0.55), radius * 0.24, Color(0.94, 0.93, 0.90, haze * 0.22))
+	if haze <= 0.02 or radius <= 0.5:
+		return
+	var spin := phase + pos.x * 0.02 + pos.y * 0.015
+	var drift := Vector2(sin(spin), cos(spin * 0.8)) * radius * 0.12
+	var main := pos + drift
+	_soft_disk(ci, main + Vector2(0.0, radius * 0.12), radius * 1.12, Color(0.22, 0.21, 0.2), haze * 0.9)
+	_soft_disk(ci, main, radius, Color(0.72, 0.7, 0.66), haze)
+	var lobe := Vector2(sin(spin + 1.2), cos(spin)) * radius * 0.34
+	_soft_disk(ci, main + lobe, radius * 0.72, Color(0.8, 0.78, 0.74), haze * 0.75)
+	_soft_disk(ci, main + Vector2(-lobe.x * 0.4, radius * 0.16), radius * 0.5, Color(0.55, 0.54, 0.52), haze * 0.6)
+	_soft_disk(ci, main + Vector2(radius * 0.06, -radius * 0.28), radius * 0.32, Color(0.93, 0.91, 0.86), haze * 0.45)
+
+static func draw_slick(ci: CanvasItem, pos: Vector2, radius: float, alpha: float) -> void:
+	var haze := clampf(alpha, 0.0, 1.0)
+	if haze <= 0.02 or radius <= 0.5:
+		return
+	ci.draw_set_transform(pos, 0.0, Vector2(1.85, 0.42))
+	_soft_disk(ci, Vector2.ZERO, radius, Color(0.05, 0.045, 0.03), haze)
+	_soft_disk(ci, Vector2(radius * 0.22, 0.0), radius * 0.48, Color(0.16, 0.13, 0.08), haze * 0.45)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+static func _soft_disk(ci: CanvasItem, center: Vector2, radius: float, color: Color, alpha: float) -> void:
+	if alpha < 0.02 or radius < 0.5:
+		return
+	var rings := 8
+	for i in rings:
+		var t := float(i) / float(rings - 1)
+		var ring_alpha := alpha * pow(t, 1.2) * 0.28
+		if ring_alpha < 0.01:
+			continue
+		var wobble := Vector2(sin(t * 9.0 + center.x * 0.05), cos(t * 7.0 + center.y * 0.05)) * radius * 0.05
+		ci.draw_circle(center + wobble, lerpf(radius * 1.08, radius * 0.16, t), Color(color.r, color.g, color.b, ring_alpha))
 
 static func draw_bird(ci: CanvasItem, pos: Vector2, flap: float, perched: bool) -> void:
 	var wing := 7.0 + (0.0 if perched else sin(flap) * 5.0)
@@ -185,9 +212,18 @@ static func draw_bird(ci: CanvasItem, pos: Vector2, flap: float, perched: bool) 
 	ci.draw_circle(pos + Vector2(1.5, -1.2), 0.8, Color("f4e6c8"))
 
 static func draw_flame(ci: CanvasItem, pos: Vector2, scale: float, time_s: float) -> void:
-	var flick := 0.72 + 0.28 * sin(time_s * 34.0)
-	ci.draw_circle(pos, 8.0 * scale * flick, Color(0.92, 0.32, 0.08, 0.82))
-	ci.draw_circle(pos + Vector2(-2.0, -1.5) * scale, 4.2 * scale * flick, Color(1.0, 0.78, 0.28, 0.95))
+	var flick := 0.74 + 0.26 * sin(time_s * 31.0)
+	var lean := sin(time_s * 17.0) * 2.4 * scale
+	var base_l := pos + Vector2(-5.5 * scale, 2.4 * scale)
+	var base_r := pos + Vector2(5.5 * scale, 2.6 * scale)
+	var tip := pos + Vector2(lean, -12.0 * scale * flick)
+	ci.draw_colored_polygon(PackedVector2Array([base_l, base_r, tip]), Color(0.86, 0.24, 0.05, 0.9))
+	ci.draw_colored_polygon(PackedVector2Array([
+		pos + Vector2(-3.0 * scale, 1.6 * scale),
+		pos + Vector2(3.0 * scale, 1.8 * scale),
+		pos + Vector2(lean * 0.45, -7.2 * scale * flick),
+	]), Color(1.0, 0.74, 0.26, 0.95))
+	ci.draw_circle(pos + Vector2(lean * 0.15, 0.6 * scale), 2.4 * scale, Color(1.0, 0.94, 0.7, 0.92))
 
 static func draw_bang(ci: CanvasItem, pos: Vector2, radius: float, alpha: float) -> void:
 	ci.draw_circle(pos, radius, Color(1.0, 0.82, 0.38, alpha * 0.85))

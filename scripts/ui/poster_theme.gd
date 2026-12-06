@@ -37,7 +37,26 @@ static func build() -> Theme:
 	theme.set_font_size("font_size", "LineEdit", 22)
 	theme.set_color("font_color", "Label", ink)
 	var panel := Color(0.07, 0.1, 0.14, 0.94) if night else Color(0.98, 0.95, 0.89, 0.94)
-	theme.set_stylebox("panel", "PanelContainer", _box(panel, ink, 2))
+	var panel_box := _box(panel, ink, 2)
+	panel_box.content_margin_left = 20
+	panel_box.content_margin_right = 20
+	panel_box.content_margin_top = 14
+	panel_box.content_margin_bottom = 14
+	theme.set_stylebox("panel", "PanelContainer", panel_box)
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(ink, 0.12)
+	track.set_corner_radius_all(3)
+	var grab := _box(ink, ink, 0)
+	grab.set_corner_radius_all(3)
+	grab.content_margin_left = 4
+	grab.content_margin_right = 4
+	grab.content_margin_top = 8
+	grab.content_margin_bottom = 8
+	theme.set_stylebox("scroll", "VScrollBar", track)
+	theme.set_stylebox("scroll_focus", "VScrollBar", track)
+	theme.set_stylebox("grabber", "VScrollBar", grab)
+	theme.set_stylebox("grabber_highlight", "VScrollBar", grab)
+	theme.set_stylebox("grabber_pressed", "VScrollBar", grab)
 	return theme
 
 static func display_font() -> Font:
@@ -59,14 +78,19 @@ static func text_font(bold: bool) -> Font:
 	return font
 
 static func paint_button(btn: Button, kind: String) -> void:
-	var fill := PosterArt.IVORY
-	var font := PosterArt.INK
-	var border := PosterArt.INK
+	var night := PosterArt.is_night()
+	var fill := Color("16202b") if night else PosterArt.IVORY
+	var font := PosterArt.ui_ink()
+	var border := PosterArt.ui_ink()
 	match kind:
 		"ink":
-			fill = PosterArt.INK
-			font = PosterArt.IVORY
-			border = PosterArt.INK
+			fill = PosterArt.ui_ink()
+			font = Color("16202b") if night else PosterArt.IVORY
+			border = fill
+		"paper":
+			fill = PosterArt.IVORY
+			font = PosterArt.INK
+			border = PosterArt.IVORY_DEEP
 		"vermilion":
 			fill = PosterArt.VERMILION
 			font = PosterArt.PAPER
@@ -76,8 +100,7 @@ static func paint_button(btn: Button, kind: String) -> void:
 			font = PosterArt.PAPER
 			border = PosterArt.TEAL_DARK
 		"ghost":
-			fill = PosterArt.IVORY
-			font = PosterArt.INK
+			pass
 	var normal := _box(fill, border, 2)
 	var hover := _box(fill.lightened(0.08), border, 2)
 	var pressed := _box(fill.darkened(0.08), border, 2)

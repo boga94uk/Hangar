@@ -1,9 +1,48 @@
 extends Node2D
 
 var sim: Node
+var _soot: Array[Dictionary] = []
+var _soot_wait := 0.0
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_step_soot(delta)
 	queue_redraw()
+
+func _step_soot(delta: float) -> void:
+	if sim == null:
+		return
+	_soot_wait -= delta
+	if _soot_wait <= 0.0 and _soot.size() < 64:
+		_soot_wait = 0.05
+		for plane in sim.planes:
+			if not bool(plane["alive"]):
+				continue
+			var harm := int(plane.get("damage", 0))
+			if harm < 1:
+				continue
+			var back := Vector2.from_angle(float(plane["render_rot"])) * -1.0
+			var side := Vector2(-back.y, back.x)
+			var origin: Vector2 = plane["render_pos"] + back * (BiplaneTuning.HULL_TAIL * 0.4)
+			for _n in 2:
+				if _soot.size() >= 64:
+					break
+				var span := randf_range(0.8, 1.25)
+				_soot.append({
+					"pos": origin + side * randf_range(-7.0, 7.0) + back * randf_range(0.0, 10.0),
+					"vel": back * randf_range(28.0, 60.0) + Vector2(randf_range(-14.0, 14.0), randf_range(-46.0, -16.0)),
+					"life": span,
+					"span": span,
+					"radius": randf_range(11.0, 18.0) + float(harm) * 2.0,
+				})
+	var kept: Array[Dictionary] = []
+	for puff in _soot:
+		puff["life"] = float(puff["life"]) - delta
+		puff["pos"] = (puff["pos"] as Vector2) + (puff["vel"] as Vector2) * delta
+		puff["vel"] = (puff["vel"] as Vector2) + Vector2(0.0, -10.0) * delta
+		puff["radius"] = float(puff["radius"]) + 16.0 * delta
+		if float(puff["life"]) > 0.0:
+			kept.append(puff)
+	_soot = kept
 
 func _role_for_slot(slot: int) -> String:
 	if sim != null:
@@ -48,6 +87,11 @@ func _draw() -> void:
 		var pos: Vector2 = bullet["render_pos"]
 		var vel: Vector2 = bullet["vel"]
 		PosterArt.draw_bullet(self, pos, vel, _role_for_slot(int(bullet["owner"])))
+	for puff in _soot:
+		var soot_life := float(puff["life"])
+		var soot_span := float(puff["span"])
+		var soot_alpha := clampf(soot_life / soot_span, 0.0, 1.0)
+		PosterArt.draw_smoke(self, puff["pos"], float(puff["radius"]), soot_alpha * 0.95, float(sim.age))
 	var prop := int(float(sim.age) / 0.05)
 	for plane in sim.planes:
 		if not bool(plane["alive"]):
@@ -64,12 +108,6 @@ func _draw() -> void:
 				scale
 			)
 		var harm := int(plane.get("damage", 0))
-		if harm >= 1:
-			var back := Vector2.from_angle(float(plane["render_rot"])) * -1.0
-			for puff_i in 3:
-				var along := back * (BiplaneTuning.HULL_TAIL * 0.55 + float(puff_i) * 11.0)
-				var rise := Vector2(0.0, -float(puff_i) * 3.0)
-				PosterArt.draw_smoke(self, plane["render_pos"] + along + rise, 6.0 + float(harm) * 2.0 + float(puff_i) * 2.4, 0.9 - float(puff_i) * 0.22)
 		if harm >= 2:
 			var burn := Vector2.from_angle(float(plane["render_rot"])) * (-BiplaneTuning.HULL_TAIL * 0.35)
 			PosterArt.draw_flame(self, plane["render_pos"] + burn, 1.15, float(sim.age))

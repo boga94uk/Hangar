@@ -21,6 +21,7 @@ var _ready_button: Button
 var _roster_sig := ""
 var _rooms_sig := ""
 var _game_buttons := {}
+var _game_note: Label
 
 func _ready() -> void:
 	theme = PosterTheme.build()
@@ -61,33 +62,38 @@ func _draw() -> void:
 	if size.x < 2.0 or size.y < 2.0:
 		return
 	PosterArt.draw_field(self, Rect2(Vector2.ZERO, size), Time.get_ticks_msec() / 1000.0)
-	if _screen == "menu" and size.x > 980.0:
+	if _screen == "menu" and size.x > 1000.0:
 		var frame := int(Time.get_ticks_msec() / 50.0)
-		PosterArt.draw_biplane(self, Vector2(size.x * 0.78, size.y * 0.62), -0.12, Room.vehicle_color, frame, false, 0.85)
+		PosterArt.draw_biplane(self, Vector2(size.x - 220.0, size.y * 0.46), -0.08, Room.vehicle_color, frame, false, 0.62)
 
 func _build() -> void:
 	_menu = _panel()
 	var menu_box := _column(_menu)
-	menu_box.add_child(_heading("Hangar"))
-	menu_box.add_child(_body("Fly the rival alone, or meet another pilot on the same Wi-Fi."))
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 12)
+	var heading := _heading("Hangar")
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_row.add_child(heading)
+	var theme_button := _action("Day layout", "ThemeButton", "ghost")
+	theme_button.custom_minimum_size = Vector2(168, 46)
+	theme_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	theme_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	theme_button.pressed.connect(_toggle_theme)
+	title_row.add_child(theme_button)
+	menu_box.add_child(title_row)
+	menu_box.add_child(_body("Up to four pilots on one Wi-Fi. Biplanes, ships, or submarines."))
 	menu_box.add_child(_caption("Your name"))
 	_name = LineEdit.new()
 	_name.name = "NameField"
 	_name.placeholder_text = "Pilot"
 	_name.max_length = 18
-	_name.custom_minimum_size = Vector2(0, 48)
+	_name.custom_minimum_size = Vector2(0, 46)
 	menu_box.add_child(_name)
 	menu_box.add_child(_caption("Vehicle color"))
 	menu_box.add_child(_color_row())
 	_color_caption = _caption("")
 	_color_caption.name = "ColorCaption"
 	menu_box.add_child(_color_caption)
-	menu_box.add_child(_caption("Layout"))
-	var theme_button := _action("Day", "ThemeButton", "ghost")
-	theme_button.pressed.connect(_toggle_theme)
-	menu_box.add_child(theme_button)
-	menu_box.add_child(_caption("Match"))
-	menu_box.add_child(_rules_box("Menu"))
 	var practice := _action("Versus bot", "VersusBot", "vermilion")
 	practice.pressed.connect(_versus_bot)
 	menu_box.add_child(practice)
@@ -101,19 +107,27 @@ func _build() -> void:
 		button.name = "Transport_%s" % transport_id
 		button.text = sample.title()
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size = Vector2(0, 52)
+		button.custom_minimum_size = Vector2(0, 46)
+		button.set_meta("poster_kind", "ghost")
 		button.pressed.connect(_choose_transport.bind(transport_id))
 		transports.add_child(button)
+	var meet := HBoxContainer.new()
+	meet.add_theme_constant_override("separation", 8)
 	var create := _action("Create room", "CreateRoom", "vermilion")
+	create.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	create.pressed.connect(_create_room)
-	menu_box.add_child(create)
+	meet.add_child(create)
 	var join := _action("Join nearby room", "JoinNearby", "teal")
+	join.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	join.pressed.connect(_open_join)
-	menu_box.add_child(join)
+	meet.add_child(join)
+	menu_box.add_child(meet)
 	_note = _body("")
 	_note.name = "MenuNote"
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	menu_box.add_child(_note)
+	menu_box.add_child(_caption("Match"))
+	menu_box.add_child(_rules_box("Menu"))
 	_join = _panel()
 	var join_box := _column(_join)
 	join_box.add_child(_heading("Nearby"))
@@ -149,10 +163,13 @@ func _build() -> void:
 	room_box.add_child(_caption("Game"))
 	for game in Games.list_games():
 		var game_id := str(game["id"])
-		var button := _action("%s    %s" % [str(game["title"]), str(game["summary"])], "Game_%s" % game_id, "ghost")
+		var button := _action(str(game["title"]), "Game_%s" % game_id, "ghost")
 		button.pressed.connect(_pick_game.bind(game_id))
 		room_box.add_child(button)
 		_game_buttons[game_id] = button
+	_game_note = _body("")
+	_game_note.name = "GameNote"
+	room_box.add_child(_game_note)
 	_ready_button = _action("Ready", "ReadyButton", "teal")
 	_ready_button.pressed.connect(_toggle_ready)
 	room_box.add_child(_ready_button)
@@ -214,8 +231,9 @@ func _notification(what: int) -> void:
 func _layout() -> void:
 	if _menu == null:
 		return
-	var column := minf(680.0, maxf(280.0, size.x - 36.0))
-	var left := (size.x - column) * 0.5
+	var wide := size.x > 1000.0
+	var column := minf(640.0 if wide else 680.0, maxf(280.0, size.x - 36.0))
+	var left := 36.0 if wide else (size.x - column) * 0.5
 	for panel in [_menu, _join, _room]:
 		if panel == null:
 			continue
@@ -294,26 +312,29 @@ func _color_row() -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.name = "ColorRow"
 	row.add_theme_constant_override("separation", 6)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	for color_id in PosterArt.COLOR_IDS:
 		var button := Button.new()
 		button.name = "Color_%s" % color_id
 		button.text = ""
 		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(36, 36)
+		button.custom_minimum_size = Vector2(44, 44)
 		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		button.tooltip_text = str(PosterArt.swatch(color_id)["label"])
 		button.pressed.connect(_choose_color.bind(color_id))
 		row.add_child(button)
 	return row
 
-func _rules_box(prefix: String) -> VBoxContainer:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	box.add_child(_rule_button(prefix, "win"))
-	box.add_child(_rule_button(prefix, "ammo"))
-	box.add_child(_rule_button(prefix, "obstacles"))
-	box.add_child(_rule_button(prefix, "friendly"))
+func _rules_box(prefix: String) -> GridContainer:
+	var box := GridContainer.new()
+	box.columns = 2
+	box.add_theme_constant_override("h_separation", 8)
+	box.add_theme_constant_override("v_separation", 8)
+	for key in ["win", "ammo", "obstacles", "friendly"]:
+		var button := _rule_button(prefix, key)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size = Vector2(0, 44)
+		box.add_child(button)
 	return box
 
 func _rule_button(prefix: String, key: String) -> Button:
@@ -340,9 +361,16 @@ func _toggle_theme() -> void:
 func _apply_chrome() -> void:
 	theme = PosterTheme.build()
 	_tone(self)
+	_repaint(self)
 	_paint_transports()
 	_paint_colors()
 	_paint_rules()
+
+func _repaint(node: Node) -> void:
+	if node is Button and node.has_meta("poster_kind"):
+		PosterTheme.paint_button(node, str(node.get_meta("poster_kind")))
+	for child in node.get_children():
+		_repaint(child)
 
 func _paint_rules() -> void:
 	var texts := {
@@ -361,7 +389,7 @@ func _paint_rules() -> void:
 			button.disabled = locked
 	var theme_button := find_child("ThemeButton", true, false) as Button
 	if theme_button:
-		theme_button.text = "Night" if Room.layout_theme == "night" else "Day"
+		theme_button.text = "Night layout" if Room.layout_theme == "night" else "Day layout"
 
 func _tone(node: Node) -> void:
 	for child in node.get_children():
@@ -387,9 +415,9 @@ func _paint_colors() -> void:
 		var selected := PosterArt.normalize_color(Room.vehicle_color) == color_id
 		var box := StyleBoxFlat.new()
 		box.bg_color = body
-		box.border_color = PosterArt.INK if selected else body.darkened(0.35)
+		box.border_color = PosterArt.ui_ink() if selected else body.darkened(0.35)
 		box.set_border_width_all(4 if selected else 2)
-		box.set_corner_radius_all(8)
+		box.set_corner_radius_all(2)
 		box.content_margin_left = 4
 		box.content_margin_right = 4
 		box.content_margin_top = 4
@@ -434,7 +462,12 @@ func _refresh_room() -> void:
 	for game_id in _game_buttons.keys():
 		var button: Button = _game_buttons[game_id]
 		var selected := Room.selected_game_id == str(game_id)
-		PosterTheme.paint_button(button, "vermilion" if selected else "ghost")
+		var kind := "vermilion" if selected else "ghost"
+		button.set_meta("poster_kind", kind)
+		PosterTheme.paint_button(button, kind)
+	if _game_note:
+		var chosen := Games.get_game(Room.selected_game_id)
+		_game_note.text = str(chosen.get("summary", ""))
 	_ready_button.text = "Cancel ready" if Room.local_is_ready() else "Ready"
 	_start.visible = Room.is_host()
 	_start.disabled = not Room.can_start()
@@ -487,35 +520,44 @@ func _rebuild_roster() -> void:
 		row.add_theme_constant_override("separation", 8)
 		var slot := int(player.get("slot", 0))
 		var kind := str(player.get("kind", "human"))
+		var chosen := str(player.get("color", ""))
+		if chosen == "":
+			chosen = Room.color_for_slot(slot)
+		var chip := ColorRect.new()
+		chip.custom_minimum_size = Vector2(12, 36)
+		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.color = PosterArt.swatch(chosen)["body"] if kind == "human" or kind == "bot" else Color(PosterArt.ui_ink(), 0.28)
+		row.add_child(chip)
 		var line := Label.new()
 		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var team := "Team A" if int(player.get("team", 0)) == 0 else "Team B"
 		if kind == "open":
-			line.text = "Seat %d    Open    %s" % [slot + 1, "Team A" if int(player.get("team", 0)) == 0 else "Team B"]
+			line.text = "Seat %d  ·  Open  ·  %s" % [slot + 1, team]
 		elif kind == "closed":
-			line.text = "Seat %d    Closed" % [slot + 1]
+			line.text = "Seat %d  ·  Closed" % [slot + 1]
 		else:
-			var chosen := str(player.get("color", ""))
-			if chosen == "":
-				chosen = Room.color_for_slot(slot)
 			var role := str(PosterArt.swatch(chosen)["label"])
 			var who := "Computer" if kind == "bot" else str(player.get("name", "Pilot"))
-			var ready := "Ready" if bool(player.get("ready", false)) or kind == "bot" else "Not ready"
-			var team := "Team A" if int(player.get("team", 0)) == 0 else "Team B"
-			line.text = "%s    %s    %s    %s" % [who, team, role, ready]
+			var ready := "Ready" if bool(player.get("ready", false)) or kind == "bot" else "Waiting"
+			line.text = "%s  ·  %s  ·  %s  ·  %s" % [who, team, role, ready]
 		row.add_child(line)
 		if Room.is_host() and kind != "closed":
 			var team_button := Button.new()
-			team_button.text = "Team"
-			team_button.custom_minimum_size = Vector2(84, 44)
+			team_button.text = team
+			team_button.custom_minimum_size = Vector2(96, 40)
 			team_button.focus_mode = Control.FOCUS_NONE
+			team_button.set_meta("poster_kind", "ghost")
 			PosterTheme.paint_button(team_button, "ghost")
 			team_button.pressed.connect(Room.cycle_team.bind(slot))
 			row.add_child(team_button)
 		if Room.is_host() and kind != "human":
 			var kind_button := Button.new()
 			kind_button.text = "Computer" if kind == "bot" else ("Closed" if kind == "closed" else "Open")
-			kind_button.custom_minimum_size = Vector2(120, 44)
+			kind_button.custom_minimum_size = Vector2(118, 40)
 			kind_button.focus_mode = Control.FOCUS_NONE
+			kind_button.set_meta("poster_kind", "ghost")
 			PosterTheme.paint_button(kind_button, "ghost")
 			kind_button.pressed.connect(Room.cycle_seat_kind.bind(slot))
 			row.add_child(kind_button)
@@ -527,7 +569,9 @@ func _paint_transports() -> void:
 		if button == null:
 			continue
 		var selected := Net.transport_id == transport_id
-		PosterTheme.paint_button(button, "vermilion" if selected else "ghost")
+		var kind := "vermilion" if selected else "ghost"
+		button.set_meta("poster_kind", kind)
+		PosterTheme.paint_button(button, kind)
 
 func _paint_note() -> void:
 	if _note == null:
@@ -590,7 +634,7 @@ func _column(panel: PanelContainer) -> VBoxContainer:
 	panel.add_child(scroll)
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 6)
 	scroll.add_child(box)
 	return box
 
@@ -598,7 +642,7 @@ func _heading(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_override("font", PosterTheme.display_font())
-	label.add_theme_font_size_override("font_size", 48)
+	label.add_theme_font_size_override("font_size", 40)
 	label.add_theme_color_override("font_color", PosterArt.INK)
 	return label
 
@@ -621,6 +665,7 @@ func _action(text: String, node_name: String, kind: String) -> Button:
 	var button := Button.new()
 	button.name = node_name
 	button.text = text
-	button.custom_minimum_size = Vector2(0, 52)
+	button.custom_minimum_size = Vector2(0, 46)
+	button.set_meta("poster_kind", kind)
 	PosterTheme.paint_button(button, kind)
 	return button
