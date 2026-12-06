@@ -30,7 +30,7 @@ Either side can host.
 
 Keyboard: **A** or **Left** turns one way, **D** or **Right** turns the other way, **W** or **Up** adds power, **S** or **Down** cuts power, **Space** or **F** fires.
 
-On a touchscreen, tap anywhere to fire. Drag to put a stick under that finger: left and right turn, up and down set power. A second finger can tap to fire while the stick is held.
+On a touchscreen, tap anywhere to fire. Drag to put a stick under that finger. The first direction locks the stick: left and right only turn, up and down only set power. Let go to switch. A second finger can tap to fire while the stick is held. A plane on the ground cannot fire or be hit. Below flying speed it sinks.
 
 ## Tests on this computer
 

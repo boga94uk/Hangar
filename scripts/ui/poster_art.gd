@@ -50,7 +50,13 @@ static func draw_biplane(ci: CanvasItem, pos: Vector2, rot: float, role: String,
 	var teal := role == "teal"
 	var body := TEAL if teal else VERMILION
 	var body_dark := TEAL_DARK if teal else VERMILION_DARK
-	ci.draw_set_transform(pos, rot, Vector2(scale, scale))
+	var heading := wrapf(rot, -PI, PI)
+	var draw_rot := heading
+	var draw_scale := Vector2(scale, scale)
+	if absf(heading) > PI * 0.5:
+		draw_rot = wrapf(heading - PI, -PI, PI)
+		draw_scale.x = -scale
+	ci.draw_set_transform(pos, draw_rot, draw_scale)
 	_tail(ci, body, body_dark)
 	_wing(ci, Rect2(Vector2(-22, 8), Vector2(72, 7)), body, not teal, false)
 	_gear(ci)

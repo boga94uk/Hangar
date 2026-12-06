@@ -52,7 +52,7 @@ func _process(delta: float) -> void:
 	_render_lerp(delta)
 	if _hud:
 		_hud.planes = planes
-		_hud.hint = "Tap fires. Drag steers." if Flow.phone_ui else "A D turn    W S power    Space fires"
+		_hud.hint = "Tap fires. Drag one axis, then let go." if Flow.phone_ui else "A D turn    W S power    Space fires"
 		_hud.phone = Flow.phone_ui
 		_engine_note()
 	if _finish_in >= 0.0 and not _finished:
@@ -213,11 +213,12 @@ func _integrate(plane: Dictionary, delta: float) -> void:
 	var speed := float(plane.get("speed", 0.0))
 	var target := BiplaneTuning.MAX_SPEED * throttle
 	speed = move_toward(speed, target, BiplaneTuning.THRUST * delta)
-	if not grounded:
+	var pos: Vector2 = plane["pos"]
+	var hit_ceiling := not grounded and forward.y < 0.0 and pos.y + forward.y * speed * delta < BiplaneTuning.SKY_TOP
+	if not grounded and not hit_ceiling:
 		speed += forward.y * BiplaneTuning.DIVE_ACCEL * delta
 		speed = clampf(speed, 0.0, BiplaneTuning.MAX_SPEED)
 	plane["speed"] = speed
-	var pos: Vector2 = plane["pos"]
 	plane["prev"] = pos
 	var runway := BiplaneTuning.runway_y()
 	if grounded:
@@ -226,7 +227,11 @@ func _integrate(plane: Dictionary, delta: float) -> void:
 		if speed >= BiplaneTuning.TAKEOFF_SPEED and forward.y < -0.16:
 			grounded = false
 	else:
-		pos += forward * speed * delta
+		var step := forward * speed * delta
+		if speed < BiplaneTuning.STALL_SPEED:
+			var weakness := (BiplaneTuning.STALL_SPEED - speed) / BiplaneTuning.STALL_SPEED
+			step.y += BiplaneTuning.SINK_RATE * weakness * delta
+		pos += step
 		if pos.y < BiplaneTuning.SKY_TOP:
 			pos.y = BiplaneTuning.SKY_TOP
 		# Clearance ends the takeoff. Until then the runway can still catch the wheels.
@@ -348,6 +353,9 @@ func _tick_weapon(plane: Dictionary, delta: float) -> void:
 		plane["flash"] = maxf(0.0, float(plane["flash"]) - delta)
 	if not bool(plane["alive"]) or float(plane["cooldown"]) > 0.0:
 		return
+	if bool(plane.get("grounded", false)):
+		plane["latch"] = false
+		return
 	if not bool(plane["latch"]) and not bool(plane["firing"]):
 		return
 	plane["latch"] = false
@@ -402,7 +410,7 @@ func _hits() -> void:
 		var start: Vector2 = bullet["prev"]
 		var finish: Vector2 = bullet["pos"]
 		for plane in planes:
-			if int(plane["slot"]) == owner or not bool(plane["alive"]) or float(plane["invuln"]) > 0.0:
+			if int(plane["slot"]) == owner or not bool(plane["alive"]) or bool(plane.get("grounded", false)) or float(plane["invuln"]) > 0.0:
 				continue
 			if _strikes(start, finish, plane):
 				_hurt(plane, owner)

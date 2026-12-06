@@ -118,6 +118,7 @@ func _draw() -> void:
 			continue
 		var origin: Vector2 = info["origin"]
 		var offset: Vector2 = (info["pos"] as Vector2) - origin
+		offset = _lock_axis(offset, str(info.get("axis", "turn")))
 		var knob := origin + offset.limit_length(radius)
 		draw_arc(origin, radius, 0.0, TAU, 36, Color(PosterArt.IVORY, 0.92), 4.0)
 		draw_circle(origin, 5.0, PosterArt.IVORY)
@@ -160,8 +161,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		info["pos"] = drag.position
-		if (info["origin"] as Vector2).distance_to(drag.position) >= _tap_slop():
+		var pulled: Vector2 = drag.position - (info["origin"] as Vector2)
+		if not bool(info["dragging"]) and pulled.length() >= _tap_slop():
 			info["dragging"] = true
+			info["axis"] = "turn" if absf(pulled.x) >= absf(pulled.y) else "speed"
 		_touches[drag.index] = info
 		get_viewport().set_input_as_handled()
 
@@ -177,7 +180,7 @@ func _read_stick(delta: float) -> void:
 		if not bool(info["dragging"]):
 			continue
 		var offset: Vector2 = (info["pos"] as Vector2) - (info["origin"] as Vector2)
-		offset = offset.limit_length(radius)
+		offset = _lock_axis(offset, str(info.get("axis", "turn"))).limit_length(radius)
 		_joy_active = true
 		_joy_x = clampf(offset.x / radius, -1.0, 1.0)
 		_joy_y = clampf(offset.y / radius, -1.0, 1.0)
@@ -187,6 +190,11 @@ func _read_stick(delta: float) -> void:
 			var target := clampf(0.5 - _joy_y * 0.5, 0.0, 1.0)
 			_throttle = move_toward(_throttle, target, BiplaneTuning.THROTTLE_RATE * delta)
 		break
+
+func _lock_axis(offset: Vector2, axis: String) -> Vector2:
+	if axis == "speed":
+		return Vector2(0.0, offset.y)
+	return Vector2(offset.x, 0.0)
 
 func _dragging() -> bool:
 	for key in _touches.keys():
