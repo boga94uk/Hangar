@@ -5,6 +5,7 @@ const BOTTOM := 688.0
 const MAX_SPEED := 78.0
 const ACCEL := 34.0
 const TORPEDO_SPEED := 95.0
+const TORPEDO_COOLDOWN := 5.0
 
 var age := 0.0
 var planes: Array[Dictionary] = []
@@ -59,7 +60,11 @@ func _course() -> void:
 		{"pos": Vector2(780, 570), "radius": 30.0},
 		{"pos": Vector2(1040, 630), "radius": 32.0},
 	]
-	plants = [Vector2(300, 640), Vector2(560, 660), Vector2(820, 640), Vector2(1000, 670)]
+	plants = []
+	for i in 18:
+		plants.append(Vector2(48.0 + float(i) * 68.0, 624.0 + float(i % 4) * 16.0))
+	for i in 9:
+		plants.append(Vector2(80.0 + float(i) * 136.0, 548.0 + float(i % 3) * 18.0))
 	var count := Room.obstacle_count
 	if count != 1 and count != 3 and count != 5:
 		return
@@ -204,7 +209,7 @@ func _drift(sub: Dictionary, delta: float) -> void:
 		if (sub["pos"] as Vector2).distance_to(swimmer["pos"]) < 24.0:
 			vel *= 0.55
 	var pos: Vector2 = sub["pos"] + vel * delta
-	pos.x = clampf(pos.x, 36.0, WORLD.x - 36.0)
+	pos.x = fposmod(pos.x, WORLD.x)
 	if pos.y < 150.0:
 		pos.y = 150.0
 		vel.y = maxf(vel.y, 0.0)
@@ -242,7 +247,7 @@ func _gun(sub: Dictionary, delta: float) -> void:
 	if not bool(sub["latch"]) and not bool(sub["firing"]):
 		return
 	sub["latch"] = false
-	sub["cooldown"] = 0.7
+	sub["cooldown"] = TORPEDO_COOLDOWN
 	if not _authority():
 		Sfx.shot()
 		return
@@ -289,8 +294,7 @@ func _fish(delta: float) -> void:
 	for swimmer in fish:
 		var pos: Vector2 = swimmer["pos"]
 		pos.x += float(swimmer["dir"]) * delta
-		if pos.x < 40.0 or pos.x > WORLD.x - 40.0:
-			swimmer["dir"] = -float(swimmer["dir"])
+		pos.x = fposmod(pos.x, WORLD.x)
 		pos.y += sin(age * 0.8 + pos.x * 0.02) * 8.0 * delta
 		pos.y = clampf(pos.y, 360.0, 660.0)
 		swimmer["pos"] = pos

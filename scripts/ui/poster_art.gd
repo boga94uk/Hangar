@@ -306,59 +306,97 @@ static func draw_ship(ci: CanvasItem, pos: Vector2, face: float, heel: float, ai
 		draw_flame(ci, Vector2(16, -16), 0.9, time_s + 0.4)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+static func island_shore(rect: Rect2) -> float:
+	return rect.position.y + 116.0
+
+static func island_land(rect: Rect2) -> PackedVector2Array:
+	var left := rect.position.x
+	var width := rect.size.x
+	var shore := island_shore(rect)
+	var crown := shore - 86.0
+	return PackedVector2Array([
+		Vector2(left + 4, shore),
+		Vector2(left + 14, shore - 6),
+		Vector2(left + 26, shore - 40),
+		Vector2(left + 44, crown + 16),
+		Vector2(left + 68, crown),
+		Vector2(left + width - 58, crown + 4),
+		Vector2(left + width - 36, crown + 18),
+		Vector2(left + width - 18, shore - 36),
+		Vector2(left + width - 8, shore - 6),
+		Vector2(left + width - 2, shore),
+	])
+
+static func island_root(rect: Rect2) -> PackedVector2Array:
+	var left := rect.position.x
+	var width := rect.size.x
+	var shore := island_shore(rect)
+	return PackedVector2Array([
+		Vector2(left + 18, shore - 1),
+		Vector2(left + 22, shore + 8),
+		Vector2(left + width - 22, shore + 8),
+		Vector2(left + width - 18, shore - 1),
+	])
+
+static func island_blocks(point: Vector2, rect: Rect2) -> bool:
+	if Geometry2D.is_point_in_polygon(point, island_land(rect)):
+		return true
+	return Geometry2D.is_point_in_polygon(point, island_root(rect))
+
 static func draw_island(ci: CanvasItem, rect: Rect2, night: bool, time_s: float) -> void:
 	var rock := Color("6d5a3a") if night else Color("8a7352")
 	var rock_dark := Color("3e3428") if night else Color("5c4632")
+	var wet := Color("2c4038") if night else Color("3d5348")
 	var sand := Color("c4a36a") if night else Color("e6d2a4")
 	var grass := Color("3d4a32") if night else Color("6e8a48")
 	var grass_dark := Color("243024") if night else Color("3e5a32")
 	var left := rect.position.x
-	var top := rect.position.y
 	var width := rect.size.x
-	var foot := rect.end.y
-	var shore := top + rect.size.y * 0.42
+	var shore := island_shore(rect)
+	var crown := shore - 86.0
+	ci.draw_set_transform(Vector2(left + width * 0.5, shore + 18.0), 0.0, Vector2(1.7, 0.14))
+	ci.draw_circle(Vector2.ZERO, width * 0.26, Color(0.03, 0.08, 0.1, 0.18))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	ci.draw_colored_polygon(island_root(rect), wet)
+	var land := island_land(rect)
+	_poly(ci, land, rock)
+	ci.draw_line(Vector2(left + 40, crown + 28), Vector2(left + width - 36, crown + 30), rock_dark, 1.5)
+	ci.draw_line(Vector2(left + 32, shore - 28), Vector2(left + width - 24, shore - 26), rock_dark, 1.3)
 	ci.draw_colored_polygon(PackedVector2Array([
-		Vector2(left - 28, foot),
-		Vector2(left + width * 0.15, shore + 18),
-		Vector2(left + width * 0.5, shore + 8),
-		Vector2(left + width * 0.85, shore + 20),
-		Vector2(left + width + 30, foot),
-	]), Color(rock_dark, 0.85))
-	_poly(ci, PackedVector2Array([
-		Vector2(left + 8, shore + 6),
-		Vector2(left + width * 0.22, top + 28),
-		Vector2(left + width * 0.48, top - 8),
-		Vector2(left + width * 0.72, top + 18),
-		Vector2(left + width - 6, shore + 4),
-		Vector2(left + width * 0.78, shore + 16),
-		Vector2(left + width * 0.5, shore + 10),
-		Vector2(left + width * 0.24, shore + 16),
-	]), rock)
-	ci.draw_line(Vector2(left + 18, shore - 4), Vector2(left + width - 16, shore + 2), sand, 7.0)
+		Vector2(left + 16, shore - 1),
+		Vector2(left + 30, shore - 12),
+		Vector2(left + width * 0.5, shore - 8),
+		Vector2(left + width - 28, shore - 11),
+		Vector2(left + width - 10, shore - 1),
+	]), sand)
 	ci.draw_colored_polygon(PackedVector2Array([
-		Vector2(left + width * 0.28, top + 24),
-		Vector2(left + width * 0.48, top + 2),
-		Vector2(left + width * 0.66, top + 20),
-		Vector2(left + width * 0.58, top + 36),
-		Vector2(left + width * 0.36, top + 34),
+		Vector2(left + 72, crown + 10),
+		Vector2(left + 96, crown - 2),
+		Vector2(left + width - 64, crown + 2),
+		Vector2(left + width - 70, crown + 16),
+		Vector2(left + 80, crown + 16),
 	]), grass)
 	ci.draw_colored_polygon(PackedVector2Array([
-		Vector2(left + width * 0.34, top + 30),
-		Vector2(left + width * 0.48, top + 14),
-		Vector2(left + width * 0.58, top + 28),
+		Vector2(left + 88, crown + 12),
+		Vector2(left + width * 0.48, crown + 2),
+		Vector2(left + width - 78, crown + 12),
 	]), grass_dark)
-	_tree(ci, Vector2(left + width * 0.34, top + 26), 16.0, time_s, night)
-	_tree(ci, Vector2(left + width * 0.52, top + 8), 22.0, time_s + 0.6, night)
-	_tree(ci, Vector2(left + width * 0.66, top + 22), 14.0, time_s + 1.1, night)
-	var hut := Rect2(left + width * 0.42, top + 18, 18, 14)
+	_tree(ci, Vector2(left + 84, crown + 6), 14.0, time_s, night)
+	_tree(ci, Vector2(left + width * 0.48, crown - 2), 18.0, time_s + 0.6, night)
+	_tree(ci, Vector2(left + width - 72, crown + 8), 12.0, time_s + 1.1, night)
+	var hut := Rect2(left + width * 0.56, crown + 2, 14, 10)
 	ci.draw_rect(hut, Color("e7d3a4") if not night else Color("8a7352"))
-	ci.draw_rect(hut, INK, false, 1.4)
+	ci.draw_rect(hut, INK, false, 1.2)
 	ci.draw_colored_polygon(PackedVector2Array([
-		hut.position + Vector2(-3, 0),
-		hut.position + Vector2(hut.size.x * 0.5, -8),
-		hut.position + Vector2(hut.size.x + 3, 0),
+		hut.position + Vector2(-2, 0),
+		hut.position + Vector2(hut.size.x * 0.5, -6),
+		hut.position + Vector2(hut.size.x + 2, 0),
 	]), Color("8e1e16"))
-	ci.draw_rect(Rect2(hut.position + Vector2(7, 6), Vector2(4, 8)), Color("5c4632"))
+	ci.draw_rect(Rect2(hut.position + Vector2(5, 4), Vector2(3, 6)), Color("5c4632"))
+	for i in 6:
+		var tx := left + 28.0 + float(i) * 22.0
+		var lift := sin(time_s * 1.4 + float(i)) * 1.4
+		ci.draw_line(Vector2(tx, shore + lift), Vector2(tx + 8.0, shore - 3.0 + lift), Color(0.95, 0.97, 0.96, 0.75), 1.5)
 
 static func _tree(ci: CanvasItem, base: Vector2, height: float, time_s: float, night: bool) -> void:
 	var sway := sin(time_s * 1.6) * 2.0
@@ -445,6 +483,83 @@ static func draw_shell(ci: CanvasItem, pos: Vector2, vel: Vector2, role: String)
 	ci.draw_line(pos - dir * 6.0, pos + dir * 5.0, INK, 3.4)
 	ci.draw_circle(pos + dir * 5.0, 2.6, tint)
 	ci.draw_circle(pos - dir * 2.0, 1.5, Color("f4e6c8"))
+
+static func draw_fish(ci: CanvasItem, pos: Vector2, dir: float, time_s: float) -> void:
+	var face := 1.0 if dir >= 0.0 else -1.0
+	var wag := sin(time_s * 7.0 + pos.x * 0.04) * 2.4
+	var warm := int(absf(pos.x)) % 2 == 0
+	var back := Color("d06a2a") if warm else Color("3d7f96")
+	var belly := Color("f6e2c8") if warm else Color("e7f3f4")
+	var fin := back.darkened(0.18)
+	ci.draw_set_transform(pos, 0.0, Vector2(face, 1.0))
+	_poly(ci, PackedVector2Array([
+		Vector2(-16, 0),
+		Vector2(-22, -5 + wag),
+		Vector2(-17, wag * 0.2),
+		Vector2(-22, 5 + wag * 0.4),
+	]), fin)
+	_poly(ci, PackedVector2Array([
+		Vector2(-12, 0),
+		Vector2(-4, -5.2),
+		Vector2(6, -4.2),
+		Vector2(13, -1.2),
+		Vector2(13, 2.2),
+		Vector2(5, 5.0),
+		Vector2(-5, 4.2),
+	]), back)
+	ci.draw_colored_polygon(PackedVector2Array([
+		Vector2(-8, 1.2),
+		Vector2(8, 0.4),
+		Vector2(11, 2.0),
+		Vector2(4, 4.6),
+		Vector2(-5, 3.8),
+	]), belly)
+	_poly(ci, PackedVector2Array([
+		Vector2(-1, -4),
+		Vector2(2, -9),
+		Vector2(6, -3.2),
+	]), fin)
+	ci.draw_line(Vector2(1, 2), Vector2(6, 5), fin, 1.3)
+	ci.draw_circle(Vector2(7.2, -1.1), 1.5, INK)
+	ci.draw_circle(Vector2(7.6, -1.4), 0.55, CREAM)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+static func draw_boulder(ci: CanvasItem, pos: Vector2, radius: float, time_s: float) -> void:
+	var rock := Color("3e4852")
+	var lite := Color("8ea0ac")
+	var pts := PackedVector2Array()
+	for i in 7:
+		var angle := -PI * 0.62 + TAU * float(i) / 7.0
+		var wobble := 0.76 + 0.24 * absf(sin(float(i) * 1.7 + pos.x * 0.013))
+		var flat := 0.62 if sin(angle) > 0.15 else 0.92
+		pts.append(pos + Vector2(cos(angle) * radius * wobble, sin(angle) * radius * flat * wobble))
+	_poly(ci, pts, rock)
+	var gleam := Vector2(sin(time_s * 0.7 + pos.y), 0.0)
+	ci.draw_colored_polygon(PackedVector2Array([
+		pts[1], pts[2], (pts[2] + pts[3]) * 0.5, (pts[1] + pts[5]) * 0.5,
+	]), lite)
+	ci.draw_line(pts[6] + gleam, pts[0], Color(0.9, 0.93, 0.95, 0.45), 1.2)
+
+static func draw_kelp(ci: CanvasItem, base: Vector2, time_s: float, height: float, alpha: float) -> void:
+	var ink := Color(0.08, 0.16, 0.12, alpha)
+	ci.draw_circle(base + Vector2(0, 1), 2.4, Color(0.32, 0.24, 0.16, alpha))
+	for i in 3:
+		var reach := height * (0.72 + float(i) * 0.14)
+		var phase := time_s * 1.25 + float(i) * 0.9 + base.x * 0.03
+		var origin := base + Vector2(float(i) * 4.0 - 4.0, 0.0)
+		var mid := origin + Vector2(sin(phase) * 6.0, -reach * 0.48)
+		var tip := origin + Vector2(sin(phase + 0.5) * 12.0, -reach)
+		var green := Color(0.12, 0.42, 0.28, alpha).lerp(Color(0.36, 0.72, 0.4, alpha), float(i) / 2.0)
+		ci.draw_polyline(PackedVector2Array([origin, mid, tip]), green, 2.3, true)
+		ci.draw_colored_polygon(PackedVector2Array([
+			tip,
+			tip + Vector2(9.0, 5.0),
+			tip + Vector2(2.0, 8.0),
+			tip + Vector2(-6.0, 4.0),
+		]), green)
+		ci.draw_polyline(PackedVector2Array([
+			tip, tip + Vector2(9.0, 5.0), tip + Vector2(2.0, 8.0), tip + Vector2(-6.0, 4.0), tip,
+		]), ink, 1.0, true)
 
 static func draw_torpedo(ci: CanvasItem, pos: Vector2, vel: Vector2) -> void:
 	var dir := vel.normalized()
@@ -581,19 +696,37 @@ static func _tail(ci: CanvasItem, body: Color, body_dark: Color) -> void:
 	]), body_dark)
 
 static func _propeller(ci: CanvasItem, frame: int) -> void:
-	var hub := Vector2(86, 1)
-	ci.draw_arc(hub, 26.0, 0, TAU, 28, Color(0.12, 0.09, 0.07, 0.38), 1.5)
-	var angles: Array[float] = [0.15, 2.24, 4.33]
-	if frame % 3 == 1:
-		angles = [0.85, 2.94, 5.03]
-	elif frame % 3 == 2:
-		angles = [1.55, 3.64, 5.73]
-	for a in angles:
-		var dir := Vector2.from_angle(a)
-		ci.draw_line(hub - dir * 3.0, hub + dir * 25.0, Color("f3ecda"), 3.6)
-		ci.draw_line(hub, hub + dir * 25.0, Color("3a2a1c"), 1.6)
-	ci.draw_circle(hub, 3.4, INK)
-	ci.draw_circle(hub, 1.3, CREAM)
+	var hub := Vector2(84, 1)
+	var spin := float(frame) * 0.72
+	ci.draw_circle(hub, 12.0, Color(0.95, 0.9, 0.78, 0.22))
+	ci.draw_arc(hub, 26.0, 0, TAU, 32, Color(0.22, 0.16, 0.1, 0.22), 1.0)
+	_prop_blade(ci, hub, spin + 0.45, 22.0, Color(0.93, 0.84, 0.62, 0.35), false)
+	_prop_blade(ci, hub, spin + PI + 0.45, 22.0, Color(0.93, 0.84, 0.62, 0.35), false)
+	_prop_blade(ci, hub, spin, 27.0, Color("e7c98a"), true)
+	_prop_blade(ci, hub, spin + PI, 27.0, Color("e7c98a"), true)
+	ci.draw_circle(hub, 4.6, Color("4e5658"))
+	ci.draw_circle(hub, 4.6, INK, false, 1.2)
+	ci.draw_circle(hub + Vector2(1.1, -1.2), 1.5, Color("e6e0d2"))
+
+static func _prop_blade(ci: CanvasItem, hub: Vector2, angle: float, length: float, wood: Color, outlined: bool) -> void:
+	var dir := Vector2.from_angle(angle)
+	var normal := Vector2(-dir.y, dir.x)
+	var root := hub + dir * 3.2
+	var belly := hub + dir * length * 0.58
+	var tip := hub + dir * length
+	var pts := PackedVector2Array([
+		root + normal * 1.3,
+		belly + normal * 4.6,
+		tip + normal * 0.8,
+		tip - normal * 0.45,
+		belly - normal * 2.2,
+		root - normal * 1.5,
+	])
+	if outlined:
+		_poly(ci, pts, wood)
+		ci.draw_line(root + dir * 2.0, tip - dir * 2.0, Color("f3e6c4"), 1.1)
+	else:
+		ci.draw_colored_polygon(pts, wood)
 
 static func _poly(ci: CanvasItem, pts: PackedVector2Array, fill: Color) -> void:
 	ci.draw_colored_polygon(pts, fill)

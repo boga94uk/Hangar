@@ -80,10 +80,9 @@ func _draw() -> void:
 	PosterArt.draw_island(self, Rect2(548, 360, 184, 220), night, float(sim.age))
 	for rock in sim.rocks:
 		var pos: Vector2 = rock
-		draw_circle(pos, 18, Color(0.25, 0.32, 0.38, 0.55))
-		draw_circle(pos + Vector2(-6, -4), 8, Color(0.4, 0.48, 0.52, 0.4))
+		PosterArt.draw_boulder(self, pos, 15.0 + fmod(pos.x, 6.0), float(sim.age))
 	for fish in sim.fish:
-		_fish(fish["pos"], float(fish["dir"]))
+		PosterArt.draw_fish(self, fish["pos"], float(fish["dir"]), float(sim.age))
 	for shell in sim.shells:
 		var vel: Vector2 = shell["vel"]
 		PosterArt.draw_shell(self, shell["pos"], vel, str(shell.get("color", "vermilion")))
@@ -99,15 +98,6 @@ func _draw() -> void:
 		if not bool(craft["alive"]):
 			continue
 		_ship(craft)
-
-func _fish(pos: Vector2, dir: float) -> void:
-	var face := 1.0 if dir >= 0.0 else -1.0
-	draw_colored_polygon(PackedVector2Array([
-		pos + Vector2(-12 * face, 0),
-		pos + Vector2(8 * face, -6),
-		pos + Vector2(8 * face, 6),
-	]), Color("e07a32"))
-	draw_circle(pos + Vector2(2 * face, 0), 6, Color("f0a35a"))
 
 func _ship(craft: Dictionary) -> void:
 	var pos := Vector2(float(craft["x"]), float(craft["y"]))

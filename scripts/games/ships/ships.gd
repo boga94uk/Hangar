@@ -45,8 +45,9 @@ func _ready() -> void:
 	for entry in preload("res://scripts/games/roster.gd").entries():
 		planes.append(_craft(entry))
 	_obstacles()
-	for i in 6:
-		rocks.append(Vector2(180.0 + float(i) * 170.0, 560.0 + float(i % 3) * 28.0))
+	var beds := [140.0, 300.0, 460.0, 860.0, 1020.0, 1160.0]
+	for i in beds.size():
+		rocks.append(Vector2(beds[i], 548.0 + float(i % 3) * 36.0))
 	Sfx.engine(true)
 	Room.disrupted.connect(_on_disrupted)
 
@@ -179,11 +180,7 @@ func _bot(craft: Dictionary) -> Dictionary:
 	var dir := float(craft["patrol"])
 	var speed := absf(float(craft["vx"]))
 	var look := maxf(70.0, speed * speed / (2.0 * ACCEL) + 48.0)
-	if x < 110.0:
-		dir = 1.0
-	elif x > WORLD.x - 110.0:
-		dir = -1.0
-	elif dir > 0.0 and x + look > ISLAND.position.x - 28.0 and x < ISLAND.end.x:
+	if dir > 0.0 and x + look > ISLAND.position.x - 28.0 and x < ISLAND.end.x:
 		dir = -1.0
 	elif dir < 0.0 and x - look < ISLAND.end.x + 28.0 and x > ISLAND.position.x:
 		dir = 1.0
@@ -209,7 +206,7 @@ func _sail(craft: Dictionary, delta: float) -> void:
 		else:
 			x = right
 			vx = maxf(vx, 0.0)
-	x = clampf(x, 48.0, WORLD.x - 48.0)
+	x = fposmod(x, WORLD.x)
 	craft["x"] = x
 	craft["vx"] = vx
 	craft["y"] = wave_y(x)
@@ -267,16 +264,26 @@ func _shells(delta: float) -> void:
 	for shell in shells:
 		var vel: Vector2 = shell["vel"]
 		vel.y += GRAVITY * delta
-		var pos: Vector2 = shell["pos"] + vel * delta
+		var prev: Vector2 = shell["pos"]
+		var pos: Vector2 = prev + vel * delta
 		shell["vel"] = vel
 		shell["pos"] = pos
 		shell["life"] = float(shell["life"]) - delta
 		if float(shell["life"]) <= 0.0 or pos.y > WORLD.y or pos.x < -20.0 or pos.x > WORLD.x + 20.0:
 			continue
+		if _hits_island(prev, pos):
+			continue
 		if _authority() and _shell_hit(shell, pos):
 			continue
 		kept.append(shell)
 	shells = kept
+
+func _hits_island(prev: Vector2, pos: Vector2) -> bool:
+	for step in 5:
+		var point := prev.lerp(pos, float(step) / 4.0)
+		if PosterArt.island_blocks(point, ISLAND):
+			return true
+	return false
 
 func _shell_hit(shell: Dictionary, pos: Vector2) -> bool:
 	var owner := int(shell["owner"])
@@ -296,9 +303,10 @@ func _fish(delta: float) -> void:
 	for swimmer in fish:
 		var pos: Vector2 = swimmer["pos"]
 		pos.x += float(swimmer["dir"]) * delta
-		if pos.x < 40.0 or pos.x > WORLD.x - 40.0 or (pos.x > ISLAND.position.x and pos.x < ISLAND.end.x):
+		if pos.x > ISLAND.position.x and pos.x < ISLAND.end.x:
 			swimmer["dir"] = -float(swimmer["dir"])
-			pos.x = clampf(pos.x, 40.0, WORLD.x - 40.0)
+			pos.x = swimmer["pos"].x
+		pos.x = fposmod(pos.x, WORLD.x)
 		pos.y = WATER + 48.0 + sin(age + pos.x * 0.01) * 10.0
 		swimmer["pos"] = pos
 

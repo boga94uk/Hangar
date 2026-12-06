@@ -24,12 +24,15 @@ func _draw() -> void:
 		draw_polyline(crest, Color(0.75, 0.9, 0.95, 0.7), 2.5, false)
 	for berg in sim.bergs:
 		PosterArt.draw_iceberg(self, berg["pos"], float(berg["radius"]), float(sim.age))
-	for plant in sim.plants:
-		_plant(plant)
 	for rock in sim.rocks:
 		_rock(rock["pos"], float(rock["radius"]))
+	for plant in sim.plants:
+		var base: Vector2 = plant
+		var shown := 0.85 if _revealed(base) else 0.5
+		var height := 36.0 + fmod(base.x, 22.0)
+		PosterArt.draw_kelp(self, base, float(sim.age), height, shown)
 	for fish in sim.fish:
-		_fish(fish["pos"], float(fish["dir"]))
+		PosterArt.draw_fish(self, fish["pos"], float(fish["dir"]), float(sim.age))
 	for bubble in sim.bubbles:
 		var alpha := clampf(float(bubble["life"]) / 3.0, 0.0, 1.0)
 		draw_circle(bubble["pos"], float(bubble["radius"]), Color(0.85, 0.93, 0.96, alpha * 0.65))
@@ -51,25 +54,7 @@ func _revealed(pos: Vector2) -> bool:
 	return false
 
 func _rock(pos: Vector2, radius: float) -> void:
-	var shown := _revealed(pos)
-	var alpha := 0.95 if shown else 0.08
-	draw_circle(pos, radius, Color(0.35, 0.38, 0.4, alpha))
-	draw_circle(pos + Vector2(-radius * 0.2, -radius * 0.25), radius * 0.45, Color(0.55, 0.58, 0.6, alpha * 0.8))
-
-func _plant(pos: Vector2) -> void:
-	var alpha := 0.9 if _revealed(pos) else 0.07
-	var sway := sin(float(sim.age) * 1.5 + pos.x) * 6.0
-	draw_line(pos, pos + Vector2(sway, -28), Color(0.15, 0.45, 0.32, alpha), 3.0)
-	draw_line(pos, pos + Vector2(sway * 0.4, -18), Color(0.2, 0.55, 0.36, alpha), 2.0)
-
-func _fish(pos: Vector2, dir: float) -> void:
-	var alpha := 0.95 if _revealed(pos) else 0.08
-	var face := 1.0 if dir >= 0.0 else -1.0
-	draw_colored_polygon(PackedVector2Array([
-		pos + Vector2(-10 * face, 0),
-		pos + Vector2(7 * face, -5),
-		pos + Vector2(7 * face, 5),
-	]), Color(0.85, 0.55, 0.2, alpha))
+	PosterArt.draw_boulder(self, pos, radius, float(sim.age))
 
 func _sub(sub: Dictionary) -> void:
 	var pos: Vector2 = sub["pos"]
